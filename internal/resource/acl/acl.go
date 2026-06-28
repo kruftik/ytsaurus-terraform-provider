@@ -185,6 +185,9 @@ func ToYTsaurusACL(acl ACLModel) ([]yt.ACE, diag.Diagnostics) {
 	var ytACL []yt.ACE
 	var diags diag.Diagnostics
 
+	if acl != nil {
+		ytACL = make([]yt.ACE, 0, len(acl))
+	}
 	for _, ace := range acl {
 		ytACE, aceDiags := toYTsaurusACE(ace)
 		ytACL = append(ytACL, ytACE)

@@ -16,6 +16,9 @@ import (
 	"go.ytsaurus.tech/yt/go/ypath"
 	"go.ytsaurus.tech/yt/go/yson"
 	"go.ytsaurus.tech/yt/go/yt"
+	"go.ytsaurus.tech/yt/go/yterrors"
+
+	"terraform-provider-ytsaurus/internal/resource/dynamic"
 )
 
 func TestNamedDataSources(t *testing.T) {
@@ -116,6 +119,53 @@ func TestSchedulerPoolDataSource(t *testing.T) {
 	}
 }
 
+func TestNodeValueDataSource(t *testing.T) {
+	for _, tc := range []struct {
+		label, path, id, value string
+		noID                   bool
+		want                   any
+	}{
+		{label: "document", path: "//home/config", value: `{enabled=%true;count=9007199254740993;nested={items=[1;"two";%false;#]}}`, want: map[string]any{"enabled": true, "count": int64(9007199254740993), "nested": map[string]any{"items": []any{int64(1), "two", false, nil}}}},
+		{label: "document key", path: "//home/config/key", value: `"text"`, noID: true, want: "text"},
+		{label: "attribute", path: "//home/node/@settings", value: `{enabled=%true}`, noID: true, want: map[string]any{"enabled": true}},
+		{label: "ID-rooted attribute", path: "#1-2-3-4/@settings/enabled", value: `%true`, noID: true, want: true},
+		{label: "null", path: "//home/config/key", value: `#`, noID: true, want: nil},
+		{label: "empty object", path: "//home/config/key", value: `{}`, noID: true, want: map[string]any{}},
+		{label: "empty list", path: "//home/config/key", value: `[]`, noID: true, want: []any{}},
+		{label: "ID", path: "//home/config", id: "1-2-3-4", value: `42`, want: int64(42)},
+		{label: "prefixed ID", path: "//home/config", id: "#1-2-3-4", value: `3.5`, want: 3.5},
+		{label: "document key resource ID", path: "//home/config/key", id: "//home/config/key", value: `42`, noID: true, want: int64(42)},
+		{label: "attribute resource ID", path: "#1-2-3-4/@owner", id: "#1-2-3-4/@owner", value: `"team"`, noID: true, want: "team"},
+		{label: "Cypress root", path: "/", value: `{}`, want: map[string]any{}},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			config := map[string]any{"path": tc.path}
+			lookupPath := tc.path
+			wantID := "1-2-3-4"
+			if tc.id != "" {
+				config = map[string]any{"id": tc.id}
+				lookupPath = "#1-2-3-4"
+				if tc.noID {
+					lookupPath = tc.id
+				}
+				wantID = tc.id
+			} else if tc.noID {
+				wantID = tc.path
+			}
+			client := &dataSourceTestClient{responses: map[string]string{
+				lookupPath:            tc.value,
+				lookupPath + "/@id":   `"1-2-3-4"`,
+				lookupPath + "/@path": fmt.Sprintf("%q", tc.path),
+			}}
+			if tc.noID {
+				client.errors = map[string]error{lookupPath + "/@id": &yterrors.Error{Code: yterrors.CodeNoSuchAttribute, Message: "no id attribute"}}
+			}
+			state := readDataSource(t, "ytsaurus_node_value", config, client)
+			checkDataSourceFields(t, state, map[string]any{"id": wantID, "path": tc.path, "value": tc.want})
+		})
+	}
+}
+
 func TestDataSourceNullOptionalFields(t *testing.T) {
 	for _, tc := range []struct {
 		name string
@@ -140,10 +190,14 @@ func TestDataSourceLookupValidation(t *testing.T) {
 	for _, name := range []string{
 		"ytsaurus_account",
 		"ytsaurus_scheduler_pool",
+		"ytsaurus_node_value",
 	} {
 		t.Run(name, func(t *testing.T) {
 			key := "name"
 			value := "analytics"
+			if name == "ytsaurus_node_value" {
+				key, value = "path", "//home/config"
+			}
 			cases := []validationCase{
 				{"missing selector", nil, false},
 				{"both selectors", map[string]any{"id": "1-2-3-4", key: value}, false},
@@ -163,6 +217,9 @@ func TestDataSourceLookupValidation(t *testing.T) {
 				)
 			default:
 				cases = append(cases, validationCase{"unknown name or path", map[string]any{key: tftypes.UnknownValue}, true})
+			}
+			if name == "ytsaurus_node_value" {
+				cases = append(cases, validationCase{"relative path", map[string]any{"path": "config"}, false})
 			}
 			server, schemas := newDataSourceTestServer(t, &dataSourceTestClient{})
 			for _, tc := range cases {
@@ -193,6 +250,9 @@ func TestDataSourceReadErrors(t *testing.T) {
 		{"ytsaurus_scheduler_pool", map[string]any{"name": "missing", "pool_tree": "default"}, &dataSourceTestClient{responses: map[string]string{"//sys/pool_trees/default": `{}`}}, "was not found"},
 		{"ytsaurus_scheduler_pool", map[string]any{"name": "default", "pool_tree": "default"}, &dataSourceTestClient{responses: map[string]string{"//sys/pool_trees/default": `<id="1-2-3-4";name="default">{}`}}, "was not found"},
 		{"ytsaurus_scheduler_pool", map[string]any{"name": "pool", "pool_tree": "missing"}, &dataSourceTestClient{errors: map[string]error{"//sys/pool_trees/missing": errors.New("no such tree")}}, "no such tree"},
+		{"ytsaurus_node_value", map[string]any{"path": "//home/missing"}, &dataSourceTestClient{errors: map[string]error{"//home/missing": errors.New("no such node")}}, "no such node"},
+		{"ytsaurus_node_value", map[string]any{"path": "//home/config"}, &dataSourceTestClient{responses: map[string]string{"//home/config": `42`}, errors: map[string]error{"//home/config/@id": errors.New("access denied")}}, "access denied"},
+		{"ytsaurus_node_value", map[string]any{"id": "1-2-3-4"}, &dataSourceTestClient{responses: map[string]string{"#1-2-3-4": `42`}, errors: map[string]error{"#1-2-3-4/@path": errors.New("access denied")}}, "access denied"},
 	} {
 		t.Run(tc.name+"/"+tc.wantText, func(t *testing.T) {
 			server, schemas := newDataSourceTestServer(t, tc.client)
@@ -280,7 +340,11 @@ func readDataSource(t *testing.T, name string, values map[string]any, client yt.
 	if !state.IsFullyKnown() {
 		t.Fatalf("state contains unknown values: %s", state)
 	}
-	return tfValueToGo(t, state).(map[string]any)
+	result, err := dynamic.ToGo(state)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return result.(map[string]any)
 }
 
 func checkDataSourceFields(t *testing.T, state, expected map[string]any) {

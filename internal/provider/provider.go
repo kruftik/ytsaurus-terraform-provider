@@ -23,6 +23,7 @@ import (
 	"terraform-provider-ytsaurus/internal/resource/link"
 	"terraform-provider-ytsaurus/internal/resource/mapnode"
 	"terraform-provider-ytsaurus/internal/resource/medium"
+	"terraform-provider-ytsaurus/internal/resource/nodevalue"
 	"terraform-provider-ytsaurus/internal/resource/objectschema"
 	"terraform-provider-ytsaurus/internal/resource/schedulerpool"
 	"terraform-provider-ytsaurus/internal/resource/tabletcellbundle"
@@ -134,6 +135,7 @@ func (p *ytsaurusProvider) DataSources(_ context.Context) []func() datasource.Da
 		medium.NewMediumDataSource,
 		account.NewAccountDataSource,
 		schedulerpool.NewSchedulerPoolDataSource,
+		nodevalue.NewNodeValueDataSource,
 	}
 }
 
@@ -157,5 +159,6 @@ func (p *ytsaurusProvider) Resources(_ context.Context) []func() resource.Resour
 		schedulerpool.NewSchedulerPoolResource,
 		link.NewLinkResource,
 		objectschema.NewObjectSchemaResource,
+		nodevalue.NewNodeValueResource,
 	}
 }

@@ -37,7 +37,7 @@ https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts
 
 ### Read-Only
 
-- `id` (String) ObjectID in the YTsaurus cluster, can be found in an object's @id attribute.
+- `id` (String) ObjectID in the YTsaurus cluster, can be found in an object's @id attribute. Import accepts a name or an object ID prefixed with #; values without # are always treated as names.
 
 <a id="nestedatt--options"></a>
 ### Nested Schema for `options`
@@ -95,3 +95,17 @@ Required:
 
 - `tablet_count` (Number) Number of tablets.
 - `tablet_static_memory` (Number) Memory volume for dynamic tables loaded into memory.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import by name.
+terraform import ytsaurus_tablet_cell_bundle.example analytics
+
+# Import by ObjectID (the # prefix is required).
+terraform import ytsaurus_tablet_cell_bundle.example '#1-2-3-4'
+```

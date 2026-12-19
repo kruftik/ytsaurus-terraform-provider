@@ -13,6 +13,17 @@ import (
 	"terraform-provider-ytsaurus/internal/ytsaurus"
 )
 
+func schedulerPoolIDFromImportID(ctx context.Context, client yt.Client, importID string) (string, error) {
+	if strings.HasPrefix(importID, "#") {
+		return ytsaurus.NamedObjectIDFromImportID(ctx, client, "", importID)
+	}
+	treeName, poolName, ok := strings.Cut(importID, "/")
+	if !ok || treeName == "" || poolName == "" {
+		return "", fmt.Errorf("import identifier must be pool_tree/pool_name or a non-empty object ID prefixed with #")
+	}
+	return schedulerPoolIDByName(ctx, client, treeName, poolName)
+}
+
 func schedulerPoolIDByName(ctx context.Context, client yt.Client, treeName, poolName string) (string, error) {
 	if client == nil {
 		return "", fmt.Errorf("YTsaurus client is not configured")

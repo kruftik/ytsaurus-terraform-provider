@@ -32,7 +32,7 @@ https://ytsaurus.tech/docs/en/user-guide/storage/media
 
 ### Read-Only
 
-- `id` (String) ObjectID in the YTsaurus cluster, can be found in an object's @id attribute.
+- `id` (String) ObjectID in the YTsaurus cluster, can be found in an object's @id attribute. Import accepts a name or an object ID prefixed with #; values without # are always treated as names.
 
 <a id="nestedatt--acl"></a>
 ### Nested Schema for `acl`
@@ -76,3 +76,17 @@ Optional:
 - `max_replicas_per_rack` (Number) Maximum number of replicas to store in a rack.
 - `max_replication_factor` (Number) Maximum replication factor for the medium.
 - `prefer_local_host_for_dynamic_tables` (Boolean) Prefer to store dynamic table data on local disks.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import by name.
+terraform import ytsaurus_medium.example ssd
+
+# Import by ObjectID (the # prefix is required).
+terraform import ytsaurus_medium.example '#1-2-3-4'
+```

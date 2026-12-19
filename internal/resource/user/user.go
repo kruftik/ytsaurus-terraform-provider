@@ -91,7 +91,7 @@ https://ytsaurus.tech/docs/en/user-guide/storage/access-control#users_groups
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "ObjectID in the YTsaurus cluster, can be found in an object's @id attribute.",
+				Description: "ObjectID in the YTsaurus cluster, can be found in an object's @id attribute. Import accepts a name or an object ID prefixed with #; values without # are always treated as names.",
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
@@ -347,5 +347,10 @@ func (r *userResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 }
 
 func (r *userResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	objectID, err := ytsaurus.NamedObjectIDFromImportID(ctx, r.client, ypath.Path("//sys/users"), req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error importing user", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), objectID)...)
 }

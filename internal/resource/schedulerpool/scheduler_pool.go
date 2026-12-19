@@ -495,7 +495,7 @@ https://ytsaurus.tech/docs/en/user-guide/data-processing/scheduler/pool-settings
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "ObjectID in the YTsaurus cluster, can be found in an object's @id attribute.",
+				Description: "ObjectID in the YTsaurus cluster, can be found in an object's @id attribute. Import accepts pool_tree/pool_name (including nested pools) or an object ID prefixed with #; values without # are always treated as pool_tree/pool_name.",
 			},
 			"name": schema.StringAttribute{
 				Required:    true,
@@ -909,7 +909,12 @@ func (r *schedulerPoolResource) Delete(ctx context.Context, req resource.DeleteR
 }
 
 func (r *schedulerPoolResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	objectID, err := schedulerPoolIDFromImportID(ctx, r.client, req.ID)
+	if err != nil {
+		resp.Diagnostics.AddError("Error importing scheduler_pool", err.Error())
+		return
+	}
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), objectID)...)
 }
 
 func (r *schedulerPoolResource) ConfigValidators(context.Context) []resource.ConfigValidator {

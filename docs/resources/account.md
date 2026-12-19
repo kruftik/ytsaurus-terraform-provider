@@ -33,7 +33,7 @@ https://ytsaurus.tech/docs/en/user-guide/storage/accounts
 
 ### Read-Only
 
-- `id` (String) ObjectID in YTsaurus cluster, can be found in object's @id attribute
+- `id` (String) ObjectID in the YTsaurus cluster, can be found in an object's @id attribute. Import accepts a name or an object ID prefixed with #; values without # are always treated as names.
 
 <a id="nestedatt--resource_limits"></a>
 ### Nested Schema for `resource_limits`
@@ -79,3 +79,17 @@ Can be:
   - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones.
   - immediate_descendants_only - The immediate_descendants_only value means that this entry affects only direct descendants (sons)
 - `vital` (Boolean) Whether the ACE grants permission to register vital queue consumers (true grants both vital and non-vital; false grants only non-vital). Required when permissions is ["register_queue_consumer"]; must be omitted for all other permissions.
+
+## Import
+
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import by name.
+terraform import ytsaurus_account.example analytics
+
+# Import by ObjectID (the # prefix is required).
+terraform import ytsaurus_account.example '#1-2-3-4'
+```

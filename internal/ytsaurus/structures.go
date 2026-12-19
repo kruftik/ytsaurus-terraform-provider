@@ -88,13 +88,19 @@ type TabletCellBundleOptions struct {
 	SnapshotPrimaryMedium      string `yson:"snapshot_primary_medium"`
 }
 
+type TabletCellBundleResourceLimits struct {
+	TabletCount        int64 `yson:"tablet_count"`
+	TabletStaticMemory int64 `yson:"tablet_static_memory"`
+}
+
 type TabletCellBundle struct {
-	ID              string                   `yson:"id"`
-	Name            string                   `yson:"name"`
-	NodeTagFilter   string                   `yson:"node_tag_filter"`
-	TabletCellCount int64                    `yson:"tablet_cell_count"`
-	ACL             []yt.ACE                 `yson:"acl"`
-	Options         *TabletCellBundleOptions `yson:"options"`
+	ID              string                          `yson:"id"`
+	Name            string                          `yson:"name"`
+	NodeTagFilter   string                          `yson:"node_tag_filter"`
+	TabletCellCount int64                           `yson:"tablet_cell_count"`
+	ACL             []yt.ACE                        `yson:"acl"`
+	Options         *TabletCellBundleOptions        `yson:"options"`
+	ResourceLimits  *TabletCellBundleResourceLimits `yson:"resource_limits"`
 }
 
 type TabletCellBundleArea struct {

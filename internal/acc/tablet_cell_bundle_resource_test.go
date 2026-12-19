@@ -91,6 +91,8 @@ func TestTabletCellBundleResourceCreateAndUpdate(t *testing.T) {
 	testNodeTagFilter := "localhost"
 	testQuorum := int64(1)
 	testReplicationFactor := int64(1)
+	testResourceLimitTabletCount := int64(10)
+	testResourceLimitTabletStaticMemory := int64(20)
 
 	testACL := []yt.ACE{
 		{
@@ -114,9 +116,34 @@ func TestTabletCellBundleResourceCreateAndUpdate(t *testing.T) {
 			ChangelogReplicationFactor: types.Int64Value(testReplicationFactor),
 			SnapshotReplicationFactor:  types.Int64Value(testReplicationFactor),
 		},
+		ResourceLimits: &tabletcellbundle.TabletCellBundleResourceLimitsModel{
+			TabletCount:        types.Int64Value(testResourceLimitTabletCount),
+			TabletStaticMemory: types.Int64Value(testResourceLimitTabletStaticMemory),
+		},
 	}
 
 	configUpdate := tabletcellbundle.TabletCellBundleModel{
+		Name:            types.StringValue(testTabletCellBundleName),
+		TabletCellCount: types.Int64Value(testTabletCellCount),
+		NodeTagFilter:   types.StringValue(testNodeTagFilter),
+		ACL:             acl.ToACLModel(testACL),
+		Options: &tabletcellbundle.TabletCellBundleOptionsModel{
+			ChangelogAccount:           types.StringValue(testChangelogAccount),
+			SnapshotAccount:            types.StringValue(testSnapshotAccount),
+			ChangelogPrimaryMedium:     types.StringValue(testChangelogPrimaryMedium),
+			SnapshotPrimaryMedium:      types.StringValue(testSnapshotPrimaryMedium),
+			ChangelogWriteQuorum:       types.Int64Value(testQuorum),
+			ChangelogReadQuorum:        types.Int64Value(testQuorum),
+			ChangelogReplicationFactor: types.Int64Value(testReplicationFactor),
+			SnapshotReplicationFactor:  types.Int64Value(testReplicationFactor),
+		},
+		ResourceLimits: &tabletcellbundle.TabletCellBundleResourceLimitsModel{
+			TabletCount:        types.Int64Value(testResourceLimitTabletCount + 1),
+			TabletStaticMemory: types.Int64Value(testResourceLimitTabletStaticMemory + 1),
+		},
+	}
+
+	configRemoveResourceLimits := tabletcellbundle.TabletCellBundleModel{
 		Name:            types.StringValue(testTabletCellBundleName),
 		TabletCellCount: types.Int64Value(testTabletCellCount),
 		NodeTagFilter:   types.StringValue(testNodeTagFilter),
@@ -151,6 +178,8 @@ func TestTabletCellBundleResourceCreateAndUpdate(t *testing.T) {
 					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "options/changelog_replication_factor", testReplicationFactor),
 					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "options/snapshot_replication_factor", testReplicationFactor),
 					accCheckYTsaurusUInt64Attribute(testtestTabletCellBundleYTCypressPath, "tablet_cell_count", uint64(testTabletCellCount)),
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_count", testResourceLimitTabletCount),
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_static_memory", testResourceLimitTabletStaticMemory),
 				),
 			},
 			{
@@ -158,6 +187,20 @@ func TestTabletCellBundleResourceCreateAndUpdate(t *testing.T) {
 				Check: resource.ComposeAggregateTestCheckFunc(
 					accCheckYTsaurusACLAttribute(testtestTabletCellBundleYTCypressPath, testACL),
 					accCheckYTsaurusStringAttribute(testtestTabletCellBundleYTCypressPath, "node_tag_filter", testNodeTagFilter),
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_count", testResourceLimitTabletCount+1),
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_static_memory", testResourceLimitTabletStaticMemory+1),
+				),
+			},
+			{
+				Config: accGetYTLocalDockerProviderConfig() + accResourceYtsaurusTabletCellBundleConfig(resourceID, configRemoveResourceLimits),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					accCheckYTsaurusACLAttribute(testtestTabletCellBundleYTCypressPath, testACL),
+					accCheckYTsaurusStringAttribute(testtestTabletCellBundleYTCypressPath, "node_tag_filter", testNodeTagFilter),
+					// Dropping the resource_limits block leaves the last applied
+					// limits in place: @resource_limits is builtin and cannot be
+					// removed; the block just becomes unmanaged.
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_count", testResourceLimitTabletCount+1),
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_static_memory", testResourceLimitTabletStaticMemory+1),
 				),
 			},
 		},
@@ -176,6 +219,8 @@ func TestTabletCellBundleResourceCreateWithAllOptions(t *testing.T) {
 	testNodeTagFilter := "localhost"
 	testQuorum := int64(1)
 	testReplicationFactor := int64(1)
+	testResourceLimitTabletCount := int64(10)
+	testResourceLimitTabletStaticMemory := int64(20)
 
 	testACL := []yt.ACE{
 		{
@@ -201,6 +246,10 @@ func TestTabletCellBundleResourceCreateWithAllOptions(t *testing.T) {
 			ChangelogReplicationFactor: types.Int64Value(testReplicationFactor),
 			SnapshotReplicationFactor:  types.Int64Value(testReplicationFactor),
 		},
+		ResourceLimits: &tabletcellbundle.TabletCellBundleResourceLimitsModel{
+			TabletCount:        types.Int64Value(testResourceLimitTabletCount),
+			TabletStaticMemory: types.Int64Value(testResourceLimitTabletStaticMemory),
+		},
 	}
 
 	resource.Test(t, resource.TestCase{
@@ -221,6 +270,8 @@ func TestTabletCellBundleResourceCreateWithAllOptions(t *testing.T) {
 					accCheckYTsaurusUInt64Attribute(testtestTabletCellBundleYTCypressPath, "tablet_cell_count", uint64(testTabletCellCount)),
 					accCheckYTsaurusACLAttribute(testtestTabletCellBundleYTCypressPath, testACL),
 					accCheckYTsaurusStringAttribute(testtestTabletCellBundleYTCypressPath, "node_tag_filter", testNodeTagFilter),
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_count", testResourceLimitTabletCount),
+					accCheckYTsaurusInt64Attribute(testtestTabletCellBundleYTCypressPath, "resource_limits/tablet_static_memory", testResourceLimitTabletStaticMemory),
 				),
 			},
 		},
@@ -295,6 +346,24 @@ func accResourceYtsaurusTabletCellBundleConfig(id string, m tabletcellbundle.Tab
 		if !m.Options.SnapshotReplicationFactor.IsNull() {
 			config += fmt.Sprintf(`
 			snapshot_replication_factor = %d`, m.Options.SnapshotReplicationFactor.ValueInt64())
+		}
+
+		config += `
+		}`
+	}
+
+	if m.ResourceLimits != nil {
+		config += `
+		resource_limits = {`
+
+		if !m.ResourceLimits.TabletCount.IsNull() {
+			config += fmt.Sprintf(`
+			tablet_count = %d`, m.ResourceLimits.TabletCount.ValueInt64())
+		}
+
+		if !m.ResourceLimits.TabletStaticMemory.IsNull() {
+			config += fmt.Sprintf(`
+			tablet_static_memory = %d`, m.ResourceLimits.TabletStaticMemory.ValueInt64())
 		}
 
 		config += `

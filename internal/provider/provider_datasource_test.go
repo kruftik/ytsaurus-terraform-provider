@@ -35,6 +35,15 @@ func TestNamedDataSources(t *testing.T) {
 				"resource_limits.disk_space_per_medium.default": int64(9007199254740993),
 			},
 		},
+		{
+			name: "ytsaurus_tablet_cell_bundle", root: "//sys/tablet_cell_bundles",
+			attributes: `node_tag_filter="tablet";tablet_cell_count=3;options={changelog_account="sys";changelog_write_quorum=2;changelog_read_quorum=2;changelog_replication_factor=3;changelog_primary_medium="default";snapshot_account="sys";snapshot_replication_factor=3;snapshot_primary_medium="default"};resource_limits={tablet_count=12;tablet_static_memory=1024}`,
+			want: map[string]any{
+				"node_tag_filter": "tablet", "tablet_cell_count": int64(3),
+				"options.changelog_account": "sys", "options.changelog_write_quorum": int64(2),
+				"resource_limits.tablet_count": int64(12),
+			},
+		},
 	} {
 		t.Run(target.name, func(t *testing.T) {
 			for _, tc := range []struct {
@@ -171,6 +180,7 @@ func TestDataSourceNullOptionalFields(t *testing.T) {
 		name string
 		want map[string]any
 	}{
+		{"ytsaurus_tablet_cell_bundle", map[string]any{"options": nil, "resource_limits": nil, "node_tag_filter": nil}},
 		{"ytsaurus_scheduler_pool", map[string]any{"resource_limits": nil, "integral_guarantees": nil, "strong_guarantee_resources": nil, "weight": nil, "parent_name": nil}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -189,6 +199,7 @@ func TestDataSourceLookupValidation(t *testing.T) {
 	}
 	for _, name := range []string{
 		"ytsaurus_account",
+		"ytsaurus_tablet_cell_bundle",
 		"ytsaurus_scheduler_pool",
 		"ytsaurus_node_value",
 	} {
@@ -247,6 +258,7 @@ func TestDataSourceReadErrors(t *testing.T) {
 		wantText string
 	}{
 		{"ytsaurus_account", map[string]any{"name": "missing"}, &dataSourceTestClient{errors: map[string]error{"//sys/accounts/missing/@": errors.New("no such account")}}, "no such account"},
+		{"ytsaurus_tablet_cell_bundle", map[string]any{"id": "1-2-3-4"}, &dataSourceTestClient{errors: map[string]error{"#1-2-3-4/@": errors.New("access denied")}}, "access denied"},
 		{"ytsaurus_scheduler_pool", map[string]any{"name": "missing", "pool_tree": "default"}, &dataSourceTestClient{responses: map[string]string{"//sys/pool_trees/default": `{}`}}, "was not found"},
 		{"ytsaurus_scheduler_pool", map[string]any{"name": "default", "pool_tree": "default"}, &dataSourceTestClient{responses: map[string]string{"//sys/pool_trees/default": `<id="1-2-3-4";name="default">{}`}}, "was not found"},
 		{"ytsaurus_scheduler_pool", map[string]any{"name": "pool", "pool_tree": "missing"}, &dataSourceTestClient{errors: map[string]error{"//sys/pool_trees/missing": errors.New("no such tree")}}, "no such tree"},

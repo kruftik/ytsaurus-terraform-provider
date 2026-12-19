@@ -4,6 +4,7 @@ page_title: "ytsaurus_tablet_cell_bundle Resource - ytsaurus"
 subcategory: ""
 description: |-
   Tablet cell bundles are needed to combine cells on the basis of common settings.
+  Changing name replaces the resource. tablet_cell_count changes create/remove tablet cells and wait up to 2 minutes. Delete force-removes cells, areas, and the bundle. If resource_limits is omitted, the provider leaves it unmanaged; dropping a previously configured block leaves the last applied limits in place (the builtin attribute cannot be removed).
   More information:
   https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts
 ---
@@ -11,6 +12,8 @@ description: |-
 # ytsaurus_tablet_cell_bundle (Resource)
 
 Tablet cell bundles are needed to combine cells on the basis of common settings.
+
+Changing `name` replaces the resource. `tablet_cell_count` changes create/remove tablet cells and wait up to 2 minutes. Delete force-removes cells, areas, and the bundle. If `resource_limits` is omitted, the provider leaves it unmanaged; dropping a previously configured block leaves the last applied limits in place (the builtin attribute cannot be removed).
 
 More information:
 https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts
@@ -30,6 +33,7 @@ https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts
 
 - `acl` (Attributes List) A list of ACE records. More information: https://ytsaurus.tech/docs/en/user-guide/storage/access-control. (see [below for nested schema](#nestedatt--acl))
 - `node_tag_filter` (String) An attribute to select cluster nodes for tablet cells for this bundle.
+- `resource_limits` (Attributes) Resource limits for the tablet cell bundle. (see [below for nested schema](#nestedatt--resource_limits))
 
 ### Read-Only
 
@@ -82,3 +86,12 @@ Can be:
   - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones.
   - immediate_descendants_only - The immediate_descendants_only value means that this entry affects only direct descendants (sons)
 - `vital` (Boolean) Whether the ACE grants permission to register vital queue consumers (true grants both vital and non-vital; false grants only non-vital). Required when permissions is ["register_queue_consumer"]; must be omitted for all other permissions.
+
+
+<a id="nestedatt--resource_limits"></a>
+### Nested Schema for `resource_limits`
+
+Required:
+
+- `tablet_count` (Number) Number of tablets.
+- `tablet_static_memory` (Number) Memory volume for dynamic tables loaded into memory.

@@ -184,6 +184,12 @@ func TestDataSourcesReadRegisterQueueConsumerAndVital(t *testing.T) {
 			payload:    fmt.Sprintf(`{id="1-2-3-4";name="analytics";parent_name="root";inherit_acl=%%true;resource_limits={node_count=1;chunk_count=2;tablet_count=3;tablet_static_memory=4;disk_space_per_medium={default=5}};%s}`, aclYSON),
 		},
 		{
+			name:       "ytsaurus_tablet_cell_bundle",
+			config:     map[string]any{"name": "default"},
+			lookupPath: "//sys/tablet_cell_bundles/default/@",
+			payload:    fmt.Sprintf(`{id="1-2-3-4";name="default";tablet_cell_count=1;%s}`, aclYSON),
+		},
+		{
 			name:       "ytsaurus_scheduler_pool",
 			config:     map[string]any{"id": "1-2-3-4"},
 			lookupPath: "#1-2-3-4/@",

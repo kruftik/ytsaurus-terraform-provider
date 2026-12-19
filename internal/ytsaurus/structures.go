@@ -8,6 +8,7 @@ type Group struct {
 	ID       string    `yson:"id"`
 	Name     string    `yson:"name"`
 	MemberOf *[]string `yson:"member_of"`
+	Members  *[]string `yson:"members"`
 }
 
 type User struct {

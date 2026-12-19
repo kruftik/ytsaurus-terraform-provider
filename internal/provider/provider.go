@@ -18,6 +18,7 @@ import (
 
 	"terraform-provider-ytsaurus/internal/functions"
 	"terraform-provider-ytsaurus/internal/resource/account"
+	"terraform-provider-ytsaurus/internal/resource/acl"
 	"terraform-provider-ytsaurus/internal/resource/documentnode"
 	"terraform-provider-ytsaurus/internal/resource/group"
 	"terraform-provider-ytsaurus/internal/resource/link"
@@ -159,6 +160,7 @@ func (p *ytsaurusProvider) Resources(_ context.Context) []func() resource.Resour
 		schedulerpool.NewSchedulerPoolResource,
 		link.NewLinkResource,
 		objectschema.NewObjectSchemaResource,
+		acl.NewNodeACLResource,
 		nodevalue.NewNodeValueResource,
 	}
 }

@@ -50,6 +50,13 @@ type MediumConfig struct {
 	PreferLocalHostForDynamicTables bool  `yson:"prefer_local_host_for_dynamic_tables"`
 }
 
+type CypressNode struct {
+	ID      string   `yson:"id"`
+	Path    string   `yson:"path"`
+	Account string   `yson:"account"`
+	ACL     []yt.ACE `yson:"acl"`
+}
+
 type MapNode struct {
 	ID         string   `yson:"id"`
 	Path       string   `yson:"path"`

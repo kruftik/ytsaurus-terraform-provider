@@ -13,7 +13,9 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64default"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/int64planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
 
 	"github.com/hashicorp/terraform-plugin-framework/types"
@@ -32,6 +34,8 @@ const (
 	defaultSnapshotReplicationFactor       = 3
 	defaultMaxReplicationFactor            = 20
 	defaultPreferLocalHostForDynamicTables = true
+	tabletCellBundleOperationTimeout       = 2 * time.Minute
+	tabletCellBundlePollInterval           = 1 * time.Second
 
 	// FIXME!
 	nodeTabletCell yt.NodeType = "tablet_cell"
@@ -52,6 +56,11 @@ type TabletCellBundleOptionsModel struct {
 	SnapshotPrimaryMedium      types.String `tfsdk:"snapshot_primary_medium"`
 }
 
+type TabletCellBundleResourceLimitsModel struct {
+	TabletCount        types.Int64 `tfsdk:"tablet_count"`
+	TabletStaticMemory types.Int64 `tfsdk:"tablet_static_memory"`
+}
+
 func toTabletCellBundleOptionsModel(o *ytsaurus.TabletCellBundleOptions) *TabletCellBundleOptionsModel {
 	if o != nil {
 		return &TabletCellBundleOptionsModel{
@@ -69,13 +78,25 @@ func toTabletCellBundleOptionsModel(o *ytsaurus.TabletCellBundleOptions) *Tablet
 	}
 }
 
+func toTabletCellBundleResourceLimitsModel(l *ytsaurus.TabletCellBundleResourceLimits) *TabletCellBundleResourceLimitsModel {
+	if l != nil {
+		return &TabletCellBundleResourceLimitsModel{
+			TabletCount:        types.Int64Value(l.TabletCount),
+			TabletStaticMemory: types.Int64Value(l.TabletStaticMemory),
+		}
+	} else {
+		return nil
+	}
+}
+
 type TabletCellBundleModel struct {
-	ID              types.String                  `tfsdk:"id"`
-	Name            types.String                  `tfsdk:"name"`
-	NodeTagFilter   types.String                  `tfsdk:"node_tag_filter"`
-	TabletCellCount types.Int64                   `tfsdk:"tablet_cell_count"`
-	ACL             acl.ACLModel                  `tfsdk:"acl"`
-	Options         *TabletCellBundleOptionsModel `tfsdk:"options"`
+	ID              types.String                         `tfsdk:"id"`
+	Name            types.String                         `tfsdk:"name"`
+	NodeTagFilter   types.String                         `tfsdk:"node_tag_filter"`
+	TabletCellCount types.Int64                          `tfsdk:"tablet_cell_count"`
+	ACL             acl.ACLModel                         `tfsdk:"acl"`
+	Options         *TabletCellBundleOptionsModel        `tfsdk:"options"`
+	ResourceLimits  *TabletCellBundleResourceLimitsModel `tfsdk:"resource_limits"`
 }
 
 func toTabletCellBundleModel(b ytsaurus.TabletCellBundle) TabletCellBundleModel {
@@ -85,6 +106,7 @@ func toTabletCellBundleModel(b ytsaurus.TabletCellBundle) TabletCellBundleModel 
 		TabletCellCount: types.Int64Value(b.TabletCellCount),
 		ACL:             acl.ToACLModel(b.ACL),
 		Options:         toTabletCellBundleOptionsModel(b.Options),
+		ResourceLimits:  toTabletCellBundleResourceLimitsModel(b.ResourceLimits),
 	}
 
 	if len(b.NodeTagFilter) > 0 {
@@ -113,6 +135,17 @@ func toYTsaurusTabletCellBundleOptions(o *TabletCellBundleOptionsModel) *ytsauru
 	}
 }
 
+func toYTsaurusTabletCellBundleResourceLimits(l *TabletCellBundleResourceLimitsModel) *ytsaurus.TabletCellBundleResourceLimits {
+	if l != nil {
+		return &ytsaurus.TabletCellBundleResourceLimits{
+			TabletCount:        l.TabletCount.ValueInt64(),
+			TabletStaticMemory: l.TabletStaticMemory.ValueInt64(),
+		}
+	} else {
+		return nil
+	}
+}
+
 func toYTsaurusTabletCellBundle(b TabletCellBundleModel) (ytsaurus.TabletCellBundle, diag.Diagnostics) {
 	acl, diags := acl.ToYTsaurusACL(b.ACL)
 	return ytsaurus.TabletCellBundle{
@@ -122,6 +155,7 @@ func toYTsaurusTabletCellBundle(b TabletCellBundleModel) (ytsaurus.TabletCellBun
 		TabletCellCount: b.TabletCellCount.ValueInt64(),
 		ACL:             acl,
 		Options:         toYTsaurusTabletCellBundleOptions(b.Options),
+		ResourceLimits:  toYTsaurusTabletCellBundleResourceLimits(b.ResourceLimits),
 	}, diags
 }
 
@@ -141,11 +175,12 @@ func (r *tabletCellBundleResource) Metadata(_ context.Context, req resource.Meta
 
 func (r *tabletCellBundleResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
-		Description: `
-Tablet cell bundles are needed to combine cells on the basis of common settings.
-
-More information:
-https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts`,
+		MarkdownDescription: "Tablet cell bundles are needed to combine cells on the basis of common settings.\n\n" +
+			"Changing `name` replaces the resource. `tablet_cell_count` changes create/remove tablet cells and wait up to 2 minutes. " +
+			"Delete force-removes cells, areas, and the bundle. If `resource_limits` is omitted, the provider leaves it unmanaged; " +
+			"dropping a previously configured block leaves the last applied limits in place (the builtin attribute cannot be removed).\n\n" +
+			"More information:\n" +
+			"https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts",
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
@@ -154,6 +189,9 @@ https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts`,
 			"name": schema.StringAttribute{
 				Required:    true,
 				Description: "YTsaurus tablet_cell_bundle name.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"node_tag_filter": schema.StringAttribute{
 				Optional: true,
@@ -244,6 +282,23 @@ https://ytsaurus.tech/docs/en/user-guide/dynamic-tables/concepts`,
 					},
 				},
 			},
+			"resource_limits": schema.SingleNestedAttribute{
+				Optional:    true,
+				Description: "Resource limits for the tablet cell bundle.",
+				Attributes: map[string]schema.Attribute{
+					"tablet_count": schema.Int64Attribute{
+						Required:    true,
+						Description: "Number of tablets.",
+					},
+					"tablet_static_memory": schema.Int64Attribute{
+						Required:    true,
+						Description: "Memory volume for dynamic tables loaded into memory.",
+					},
+				},
+				PlanModifiers: []planmodifier.Object{
+					objectplanmodifier.UseStateForUnknown(),
+				},
+			},
 		},
 	}
 }
@@ -280,6 +335,9 @@ func (r *tabletCellBundleResource) Create(ctx context.Context, req resource.Crea
 	if len(ytTabletCellBundle.NodeTagFilter) > 0 {
 		createOptions.Attributes["node_tag_filter"] = ytTabletCellBundle.NodeTagFilter
 	}
+	if ytTabletCellBundle.ResourceLimits != nil {
+		createOptions.Attributes["resource_limits"] = ytTabletCellBundle.ResourceLimits
+	}
 
 	id, err := r.client.CreateObject(ctx, yt.NodeTabletCellBundle, createOptions)
 	if err != nil {
@@ -294,23 +352,15 @@ func (r *tabletCellBundleResource) Create(ctx context.Context, req resource.Crea
 		return
 	}
 
-	createOptions = &yt.CreateObjectOptions{
-		Attributes: map[string]interface{}{
-			"tablet_cell_bundle": ytTabletCellBundle.Name,
-		},
-	}
-	for i := 0; i < int(ytTabletCellBundle.TabletCellCount); i++ {
-		_, err := r.client.CreateObject(ctx, nodeTabletCell, createOptions)
-		if err != nil {
-			resp.Diagnostics.AddError(
-				"Error creating tablet_cell_bundle",
-				fmt.Sprintf(
-					"Could not create tablet_cell, unexpected error: %q",
-					err.Error(),
-				),
-			)
-			return
-		}
+	if err := createTabletCellsWithCleanup(ctx, r.client, ytTabletCellBundle.Name, id, ytTabletCellBundle.TabletCellCount); err != nil {
+		resp.Diagnostics.AddError(
+			"Error creating tablet_cell_bundle",
+			fmt.Sprintf(
+				"Could not create tablet_cell, unexpected error: %q",
+				err.Error(),
+			),
+		)
+		return
 	}
 
 	ytTabletCellBundle.ID = id.String()
@@ -325,6 +375,23 @@ func (r *tabletCellBundleResource) Read(ctx context.Context, req resource.ReadRe
 	}
 
 	var ytTabletCellBundle ytsaurus.TabletCellBundle
+	exists, err := ytsaurus.ObjectExistsByID(ctx, r.client, objectID)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error reading tablet_cell_bundle",
+			fmt.Sprintf(
+				"Could not check tablet_cell_bundle by id %q, unexpected error: %q",
+				objectID,
+				err.Error(),
+			),
+		)
+		return
+	}
+	if !exists {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
 	if err := ytsaurus.GetObjectByID(ctx, r.client, objectID, &ytTabletCellBundle); err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading tablet_cell_bundle",
@@ -362,6 +429,12 @@ func (r *tabletCellBundleResource) Read(ctx context.Context, req resource.ReadRe
 	}
 
 	state := toTabletCellBundleModel(ytTabletCellBundle)
+	var currentState TabletCellBundleModel
+	resp.Diagnostics.Append(req.State.Get(ctx, &currentState)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	preserveUnmanagedResourceLimits(&state, currentState)
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)
 }
 
@@ -393,6 +466,9 @@ func (r *tabletCellBundleResource) Update(ctx context.Context, req resource.Upda
 		"node_tag_filter": ytTabletCellBundlePlan.NodeTagFilter,
 		"acl":             ytTabletCellBundlePlan.ACL,
 	}
+	if ytTabletCellBundlePlan.ResourceLimits != nil {
+		attributeUpdates["resource_limits"] = ytTabletCellBundlePlan.ResourceLimits
+	}
 
 	p := ypath.Path(fmt.Sprintf("#%s", ytTabletCellBundleState.ID))
 	for k, v := range attributeUpdates {
@@ -409,6 +485,10 @@ func (r *tabletCellBundleResource) Update(ctx context.Context, req resource.Upda
 			return
 		}
 	}
+
+	// When resource_limits is dropped from the config, the last applied limits
+	// are left in place: @resource_limits is a builtin bundle attribute that
+	// YT refuses to remove, so the block simply becomes unmanaged again.
 
 	if err := r.updateTabletCellCount(ctx, ytTabletCellBundleState.Name, ytTabletCellBundleState.TabletCellCount, ytTabletCellBundlePlan.TabletCellCount); err != nil {
 		resp.Diagnostics.AddError(
@@ -465,7 +545,7 @@ func (r *tabletCellBundleResource) Delete(ctx context.Context, req resource.Dele
 
 	for _, area := range ytTabletCellBundleAreas {
 		p := ypath.Path(fmt.Sprintf("#%s", area.ID))
-		if err := r.client.RemoveNode(ctx, p, nil); err != nil {
+		if err := r.client.RemoveNode(ctx, p, &yt.RemoveNodeOptions{Force: true}); err != nil {
 			resp.Diagnostics.AddError(
 				"Error deleting tablet_cell_bundle",
 				fmt.Sprintf(
@@ -479,7 +559,7 @@ func (r *tabletCellBundleResource) Delete(ctx context.Context, req resource.Dele
 	}
 
 	p = ypath.Path(fmt.Sprintf("#%s", ytTabletCellBundleState.ID))
-	if err := r.client.RemoveNode(ctx, p, nil); err != nil {
+	if err := r.client.RemoveNode(ctx, p, &yt.RemoveNodeOptions{Force: true}); err != nil {
 		resp.Diagnostics.AddError(
 			"Error deleting tablet_cell_bundle",
 			fmt.Sprintf(
@@ -490,6 +570,12 @@ func (r *tabletCellBundleResource) Delete(ctx context.Context, req resource.Dele
 		)
 		return
 	}
+
+	timeout := time.NewTimer(tabletCellBundleOperationTimeout)
+	defer timeout.Stop()
+
+	ticker := time.NewTicker(tabletCellBundlePollInterval)
+	defer ticker.Stop()
 
 	for {
 		ok, err := r.client.NodeExists(ctx, p, nil)
@@ -504,16 +590,91 @@ func (r *tabletCellBundleResource) Delete(ctx context.Context, req resource.Dele
 			)
 			return
 		}
-		if ok {
-			time.Sleep(1 * time.Second)
-		} else {
+		if !ok {
 			break
+		}
+
+		select {
+		case <-ctx.Done():
+			resp.Diagnostics.AddError(
+				"Error deleting tablet_cell_bundle",
+				fmt.Sprintf(
+					"Could delete tablet_cell_bundle %q, unexpected error: %q",
+					p.String(),
+					ctx.Err().Error(),
+				),
+			)
+			return
+		case <-timeout.C:
+			resp.Diagnostics.AddError(
+				"Error deleting tablet_cell_bundle",
+				fmt.Sprintf(
+					"Timed out waiting for tablet_cell_bundle %q to be deleted.",
+					p.String(),
+				),
+			)
+			return
+		case <-ticker.C:
 		}
 	}
 }
 
 func (r *tabletCellBundleResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
 	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+}
+
+type tabletCellBundleCreateCleaner interface {
+	CreateObject(ctx context.Context, typ yt.NodeType, options *yt.CreateObjectOptions) (yt.NodeID, error)
+	RemoveNode(ctx context.Context, path ypath.YPath, options *yt.RemoveNodeOptions) error
+}
+
+func preserveUnmanagedResourceLimits(state *TabletCellBundleModel, currentState TabletCellBundleModel) {
+	if currentState.ResourceLimits == nil {
+		state.ResourceLimits = nil
+	}
+}
+
+func createTabletCellsWithCleanup(ctx context.Context, client tabletCellBundleCreateCleaner, bundleName string, bundleID yt.NodeID, count int64) error {
+	createOptions := &yt.CreateObjectOptions{
+		Attributes: map[string]interface{}{
+			"tablet_cell_bundle": bundleName,
+		},
+	}
+
+	var createdCells []yt.NodeID
+	for i := int64(0); i < count; i++ {
+		cellID, err := client.CreateObject(ctx, nodeTabletCell, createOptions)
+		if err != nil {
+			if cleanupErr := cleanupCreatedTabletCellBundle(ctx, client, bundleID, createdCells); cleanupErr != nil {
+				return fmt.Errorf("%w; cleanup failed: %v", err, cleanupErr)
+			}
+			return err
+		}
+		createdCells = append(createdCells, cellID)
+	}
+
+	return nil
+}
+
+func cleanupCreatedTabletCellBundle(ctx context.Context, client tabletCellBundleCreateCleaner, bundleID yt.NodeID, cellIDs []yt.NodeID) error {
+	var firstErr error
+	recordErr := func(err error) {
+		if err != nil && firstErr == nil {
+			firstErr = err
+		}
+	}
+
+	for _, cellID := range cellIDs {
+		if err := client.RemoveNode(ctx, cellID.YPath(), &yt.RemoveNodeOptions{Force: true}); err != nil {
+			recordErr(fmt.Errorf("could not remove tablet_cell %q: %w", cellID.String(), err))
+		}
+	}
+
+	if err := client.RemoveNode(ctx, bundleID.YPath(), &yt.RemoveNodeOptions{Force: true}); err != nil {
+		recordErr(fmt.Errorf("could not remove tablet_cell_bundle %q: %w", bundleID.String(), err))
+	}
+
+	return firstErr
 }
 
 func (r *tabletCellBundleResource) updateTabletCellCount(ctx context.Context, bundleName string, current int64, expected int64) error {
@@ -539,14 +700,25 @@ func (r *tabletCellBundleResource) updateTabletCellCount(ctx context.Context, bu
 			return err
 		}
 
-		for i := 0; i < int(current-expected); i++ {
+		cellsToRemove := int(current - expected)
+		if len(tabletCellIDs) < cellsToRemove {
+			return fmt.Errorf("expected at least %d tablet cell ids for bundle %q, got %d", cellsToRemove, bundleName, len(tabletCellIDs))
+		}
+
+		for i := 0; i < cellsToRemove; i++ {
 			tabletCell := tabletCellIDs[i]
 			p := ypath.Path(fmt.Sprintf("#%s", tabletCell))
-			if err := r.client.RemoveNode(ctx, p, nil); err != nil {
+			if err := r.client.RemoveNode(ctx, p, &yt.RemoveNodeOptions{Force: true}); err != nil {
 				return err
 			}
 		}
 	}
+
+	timeout := time.NewTimer(tabletCellBundleOperationTimeout)
+	defer timeout.Stop()
+
+	ticker := time.NewTicker(tabletCellBundlePollInterval)
+	defer ticker.Stop()
 
 	for {
 		var tabletCellCount int64
@@ -557,7 +729,14 @@ func (r *tabletCellBundleResource) updateTabletCellCount(ctx context.Context, bu
 		if tabletCellCount == expected {
 			break
 		}
-		time.Sleep(1 * time.Second)
+
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-timeout.C:
+			return fmt.Errorf("timed out waiting for tablet_cell_count of %q to become %d, current value is %d", bundleName, expected, tabletCellCount)
+		case <-ticker.C:
+		}
 	}
 
 	return nil

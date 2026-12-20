@@ -125,6 +125,11 @@ resource "ytsaurus_tablet_cell_bundle" "mrcat_tcb" {
     snapshot_account         = ytsaurus_account.mrcat_account.name
     snapshot_primary_medium  = "default"
   }
+
+  resource_limits = {
+    tablet_count         = 10
+    tablet_static_memory = 10 * local.GBi
+  }
 }
 
 # While Alisa is working on the site and Key-Value storage, Denis wants to do analytics on user request logs.

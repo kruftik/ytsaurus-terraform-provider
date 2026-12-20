@@ -136,6 +136,7 @@ func (p *ytsaurusProvider) DataSources(_ context.Context) []func() datasource.Da
 	return []func() datasource.DataSource{
 		medium.NewMediumDataSource,
 		account.NewAccountDataSource,
+		tabletcellbundle.NewTabletCellBundleDataSource,
 		schedulerpool.NewSchedulerPoolDataSource,
 		nodevalue.NewNodeValueDataSource,
 	}

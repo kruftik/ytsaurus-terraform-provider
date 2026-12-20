@@ -53,8 +53,8 @@ func TestResourceACLValidation(t *testing.T) {
 			wantValid: true,
 		},
 		{
-			label:      "map_node register_queue_consumer vital unknown deferred",
-			resource:   "ytsaurus_map_node",
+			label:      "node_acl register_queue_consumer vital unknown deferred",
+			resource:   "ytsaurus_node_acl",
 			baseConfig: map[string]any{"path": "//home/queue_dir"},
 			aces: []map[string]any{{
 				"action":      "allow",
@@ -65,8 +65,8 @@ func TestResourceACLValidation(t *testing.T) {
 			wantValid: true,
 		},
 		{
-			label:      "map_node normal permission vital unknown deferred",
-			resource:   "ytsaurus_map_node",
+			label:      "node_acl normal permission vital unknown deferred",
+			resource:   "ytsaurus_node_acl",
 			baseConfig: map[string]any{"path": "//home/queue_dir"},
 			aces: []map[string]any{{
 				"action":      "allow",
@@ -77,8 +77,8 @@ func TestResourceACLValidation(t *testing.T) {
 			wantValid: true,
 		},
 		{
-			label:      "map_node register_queue_consumer vital omitted rejected",
-			resource:   "ytsaurus_map_node",
+			label:      "node_acl register_queue_consumer vital omitted rejected",
+			resource:   "ytsaurus_node_acl",
 			baseConfig: map[string]any{"path": "//home/queue_dir"},
 			aces: []map[string]any{{
 				"action":      "allow",
@@ -115,8 +115,8 @@ func TestResourceACLValidation(t *testing.T) {
 			wantErrPart: `can only be specified when permissions is ["register_queue_consumer"]`,
 		},
 		{
-			label:      "map_node vital false without register_queue_consumer rejected",
-			resource:   "ytsaurus_map_node",
+			label:      "node_acl vital false without register_queue_consumer rejected",
+			resource:   "ytsaurus_node_acl",
 			baseConfig: map[string]any{"path": "//home/queue_dir"},
 			aces: []map[string]any{{
 				"action":      "allow",
@@ -225,7 +225,7 @@ func TestDataSourcesReadRegisterQueueConsumerAndVital(t *testing.T) {
 	}
 }
 
-func TestMapNodeRoundTripVitalOverYSON(t *testing.T) {
+func TestMapNodeAndNodeACLRoundTripVitalOverYSON(t *testing.T) {
 	ctx := context.Background()
 
 	t.Run("ytsaurus_map_node", func(t *testing.T) {
@@ -336,7 +336,103 @@ func TestMapNodeRoundTripVitalOverYSON(t *testing.T) {
 			t.Fatalf("unexpected refreshed ACL: %#v", gotACL)
 		}
 	})
+
+	t.Run("ytsaurus_node_acl", func(t *testing.T) {
+		nodeID := "11-22-33-44"
+		existingManual := []yt.ACE{{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"manual_consumer"},
+			Permissions:     []string{yt.PermissionRegisterQueueConsumer},
+			InheritanceMode: "object_and_descendants",
+			Vital:           boolPtr(true),
+		}}
+		aclBytes := mustMarshalYSON(t, existingManual)
+		client := &aclResourceTestClient{
+			attrs: map[string]map[string][]byte{
+				"//home/queues": {
+					"id":  mustMarshalYSON(t, nodeID),
+					"acl": aclBytes,
+				},
+				"#" + nodeID: {
+					"id":  mustMarshalYSON(t, nodeID),
+					"acl": aclBytes,
+				},
+			},
+			exists: map[string]bool{
+				"//home/queues": true,
+				"#" + nodeID:    true,
+			},
+		}
+
+		server, schemas := newResourceTestServer(t, client)
+		typ := schemas.ResourceSchemas["ytsaurus_node_acl"].ValueType()
+		planVal := buildResourceValue(t, typ, map[string]any{
+			"id":   tftypes.UnknownValue,
+			"path": "//home/queues",
+		}, []map[string]any{{
+			"action":           "allow",
+			"subjects":         []any{"tf_consumer"},
+			"permissions":      []any{"register_queue_consumer"},
+			"inheritance_mode": "object_and_descendants",
+			"vital":            false,
+		}})
+
+		priorDV, err := tfprotov6.NewDynamicValue(typ, tftypes.NewValue(typ, nil))
+		if err != nil {
+			t.Fatal(err)
+		}
+		planDV, err := tfprotov6.NewDynamicValue(typ, planVal)
+		if err != nil {
+			t.Fatal(err)
+		}
+
+		applyResp, err := server.ApplyResourceChange(ctx, &tfprotov6.ApplyResourceChangeRequest{
+			TypeName:     "ytsaurus_node_acl",
+			PriorState:   &priorDV,
+			PlannedState: &planDV,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if msg := diagErrorText(applyResp.Diagnostics); msg != "" {
+			t.Fatalf("ApplyResourceChange error: %s", msg)
+		}
+
+		storedRaw := mustUnmarshalRawACL(t, client.attrs["//home/queues"]["acl"])
+		if len(storedRaw) != 2 {
+			t.Fatalf("expected 2 merged ACEs, got %#v", storedRaw)
+		}
+		if storedRaw[0]["vital"] != true || storedRaw[1]["vital"] != false {
+			t.Fatalf("expected manual vital=true and managed vital=false, got %#v", storedRaw)
+		}
+
+		// Keep ID-based lookup synced with path-based write in the fake client.
+		client.attrs["#"+nodeID]["acl"] = client.attrs["//home/queues"]["acl"]
+
+		readResp, err := server.ReadResource(ctx, &tfprotov6.ReadResourceRequest{
+			TypeName:     "ytsaurus_node_acl",
+			CurrentState: applyResp.NewState,
+			Private:      applyResp.Private,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if msg := diagErrorText(readResp.Diagnostics); msg != "" {
+			t.Fatalf("ReadResource error: %s", msg)
+		}
+		refreshed, err := readResp.NewState.Unmarshal(typ)
+		if err != nil {
+			t.Fatal(err)
+		}
+		gotMap := tfValueToGo(t, refreshed).(map[string]any)
+		gotACL := gotMap["acl"].([]any)
+		if len(gotACL) != 1 || gotACL[0].(map[string]any)["vital"] != false {
+			t.Fatalf("expected only managed vital=false ACE in state, got %#v", gotACL)
+		}
+	})
 }
+
+func boolPtr(v bool) *bool { return &v }
 
 func mustMarshalYSON(t *testing.T, v any) []byte {
 	t.Helper()

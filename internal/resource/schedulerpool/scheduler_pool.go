@@ -232,10 +232,21 @@ func flattenSchedulerPool(ctx context.Context, schedulerPool ytsaurus.SchedulerP
 		}
 	}
 
+	parentName := types.StringPointerValue(schedulerPool.ParentName)
+	if schedulerPool.ParentName != nil && strings.HasPrefix(*schedulerPool.ParentName, "#") {
+		parentName = types.StringNull()
+	}
+
+	poolTree := types.StringNull()
+	if decodedTree, ok := schedulerPoolTreeName(schedulerPool.Path); ok {
+		poolTree = types.StringValue(decodedTree)
+	}
+
 	return SchedulerPoolModel{
 		ID:                        types.StringValue(schedulerPool.ID),
 		Name:                      types.StringValue(schedulerPool.Name),
-		ParentName:                types.StringPointerValue(schedulerPool.ParentName),
+		PoolTree:                  poolTree,
+		ParentName:                parentName,
 		ACL:                       acl,
 		MaxRunningOperationCount:  types.Int64PointerValue(schedulerPool.MaxRunningOperationCount),
 		MaxOperationCount:         types.Int64PointerValue(schedulerPool.MaxOperationCount),
@@ -712,22 +723,10 @@ func (r *schedulerPoolResource) Read(ctx context.Context, req resource.ReadReque
 		return
 	}
 
-	// pools without ParentName store yt cypress id to pool_tree object in @parent_name attribute, like #x-xxxx-xxxx-xxxxxx
-	if ytSchedulerPool.ParentName != nil {
-		if strings.HasPrefix(*ytSchedulerPool.ParentName, "#") {
-			ytSchedulerPool.ParentName = nil
-		}
-	}
-
 	state, d := flattenSchedulerPool(ctx, ytSchedulerPool)
 	resp.Diagnostics.Append(d...)
 	if resp.Diagnostics.HasError() {
 		return
-	}
-
-	parts := strings.Split(ytSchedulerPool.Path, "pool_trees/")
-	if len(parts) == 2 {
-		state.PoolTree = types.StringValue(strings.Split(parts[1], "/")[0])
 	}
 
 	resp.Diagnostics.Append(resp.State.Set(ctx, state)...)

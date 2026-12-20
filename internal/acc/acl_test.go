@@ -38,6 +38,37 @@ func TestACLSchemaMisconfigurations(t *testing.T) {
 	badActionACLModel, _ := acl.FlattenACL(ctx, badActionACL)
 	badPermissionsACLModel, _ := acl.FlattenACL(ctx, badPermissionsACL)
 
+	vitalTrue := true
+	missingVitalACL := []yt.ACE{
+		{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"users"},
+			Permissions:     []string{yt.PermissionRegisterQueueConsumer},
+			InheritanceMode: "object_and_descendants",
+		},
+	}
+	mixedRegisterQueueConsumerACL := []yt.ACE{
+		{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"users"},
+			Permissions:     []string{yt.PermissionRegisterQueueConsumer, yt.PermissionRead},
+			InheritanceMode: "object_and_descendants",
+			Vital:           &vitalTrue,
+		},
+	}
+	unexpectedVitalACL := []yt.ACE{
+		{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"users"},
+			Permissions:     []string{yt.PermissionRead},
+			InheritanceMode: "object_and_descendants",
+			Vital:           &vitalTrue,
+		},
+	}
+	missingVitalACLModel, _ := acl.FlattenACL(ctx, missingVitalACL)
+	mixedRegisterQueueConsumerACLModel, _ := acl.FlattenACL(ctx, mixedRegisterQueueConsumerACL)
+	unexpectedVitalACLModel, _ := acl.FlattenACL(ctx, unexpectedVitalACL)
+
 	mapNodeConfigBadActionACL := mapnode.MapNodeModel{
 		Path:       types.StringValue(testMapNodePath),
 		Account:    types.StringValue(testMapNodeTmpAccount),
@@ -52,6 +83,27 @@ func TestACLSchemaMisconfigurations(t *testing.T) {
 		ACL:        badPermissionsACLModel,
 	}
 
+	mapNodeConfigMissingVitalACL := mapnode.MapNodeModel{
+		Path:       types.StringValue(testMapNodePath),
+		Account:    types.StringValue(testMapNodeTmpAccount),
+		InheritACL: types.BoolValue(inheritAcl),
+		ACL:        missingVitalACLModel,
+	}
+
+	mapNodeConfigMixedRegisterQueueConsumerACL := mapnode.MapNodeModel{
+		Path:       types.StringValue(testMapNodePath),
+		Account:    types.StringValue(testMapNodeTmpAccount),
+		InheritACL: types.BoolValue(inheritAcl),
+		ACL:        mixedRegisterQueueConsumerACLModel,
+	}
+
+	mapNodeConfigUnexpectedVitalACL := mapnode.MapNodeModel{
+		Path:       types.StringValue(testMapNodePath),
+		Account:    types.StringValue(testMapNodeTmpAccount),
+		InheritACL: types.BoolValue(inheritAcl),
+		ACL:        unexpectedVitalACLModel,
+	}
+
 	resource.Test(t, resource.TestCase{
 		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
 		Steps: []resource.TestStep{
@@ -64,6 +116,21 @@ func TestACLSchemaMisconfigurations(t *testing.T) {
 				Config: accGetYTLocalDockerProviderConfig() +
 					accResourceYtsaurusMapNodeConfig(resourceID, mapNodeConfigBadPermissionsACL),
 				ExpectError: regexp.MustCompile(`permissions\[Value\("fake"\)\] value must be one of:`),
+			},
+			{
+				Config: accGetYTLocalDockerProviderConfig() +
+					accResourceYtsaurusMapNodeConfig(resourceID, mapNodeConfigMissingVitalACL),
+				ExpectError: regexp.MustCompile(`Attribute "vital" must be specified`),
+			},
+			{
+				Config: accGetYTLocalDockerProviderConfig() +
+					accResourceYtsaurusMapNodeConfig(resourceID, mapNodeConfigMixedRegisterQueueConsumerACL),
+				ExpectError: regexp.MustCompile(`Permission "register_queue_consumer" cannot be combined`),
+			},
+			{
+				Config: accGetYTLocalDockerProviderConfig() +
+					accResourceYtsaurusMapNodeConfig(resourceID, mapNodeConfigUnexpectedVitalACL),
+				ExpectError: regexp.MustCompile(`Attribute "vital" can only be specified`),
 			},
 		},
 	})

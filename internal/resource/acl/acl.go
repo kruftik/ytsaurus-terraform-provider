@@ -28,6 +28,14 @@ type ACEModel struct {
 	Subjects        types.Set    `tfsdk:"subjects"`
 	Permissions     types.Set    `tfsdk:"permissions"`
 	InheritanceMode types.String `tfsdk:"inheritance_mode"`
+	Vital           types.Bool   `tfsdk:"vital"`
+}
+
+func boolPointerFromTF(v types.Bool) *bool {
+	if v.IsNull() || v.IsUnknown() {
+		return nil
+	}
+	return v.ValueBoolPointer()
 }
 
 func toYTsaurusACE(ace ACEModel) (yt.ACE, diag.Diagnostics) {
@@ -36,6 +44,7 @@ func toYTsaurusACE(ace ACEModel) (yt.ACE, diag.Diagnostics) {
 
 	ytACE.Action = yt.SecurityAction(ace.Action.ValueString())
 	ytACE.InheritanceMode = ace.InheritanceMode.ValueString()
+	ytACE.Vital = boolPointerFromTF(ace.Vital)
 
 	if !ace.Subjects.IsUnknown() {
 		ytACE.Subjects = make([]string, 0, len(ace.Subjects.Elements()))
@@ -59,6 +68,7 @@ func toACEModel(ytACE yt.ACE) (ACEModel, diag.Diagnostics) {
 
 	ace.Action = types.StringValue(string(ytACE.Action))
 	ace.InheritanceMode = types.StringValue(ytACE.InheritanceMode)
+	ace.Vital = types.BoolPointerValue(ytACE.Vital)
 
 	ace.Subjects, diags = types.SetValueFrom(context.TODO(), types.StringType, ytACE.Subjects)
 
@@ -101,6 +111,7 @@ func flattenACE(ace yt.ACE) (ACEModel, diag.Diagnostics) {
 		InheritanceMode: types.StringValue(ace.InheritanceMode),
 		Subjects:        subjectsSet,
 		Permissions:     permissionsSet,
+		Vital:           types.BoolPointerValue(ace.Vital),
 	}
 
 	return aceModel, diags
@@ -108,28 +119,29 @@ func flattenACE(ace yt.ACE) (ACEModel, diag.Diagnostics) {
 
 type ACLModel []ACEModel
 
+var ACEAttrTypes = map[string]attr.Type{
+	"action":           types.StringType,
+	"subjects":         types.SetType{ElemType: types.StringType},
+	"permissions":      types.SetType{ElemType: types.StringType},
+	"inheritance_mode": types.StringType,
+	"vital":            types.BoolType,
+}
+
 // FlattenACL performs YT to Terraform conversion for ACL resources.
 // Direction: YT -> Terraform
 func FlattenACL(ctx context.Context, acl []yt.ACE) (types.List, diag.Diagnostics) {
 	var diags diag.Diagnostics
 
-	attrTypes := map[string]attr.Type{
-		"action":           types.StringType,
-		"subjects":         types.SetType{ElemType: types.StringType},
-		"permissions":      types.SetType{ElemType: types.StringType},
-		"inheritance_mode": types.StringType,
-	}
-
 	var aclModel []ACEModel
 	for _, ace := range acl {
 		aceModel, diags := flattenACE(ace)
 		if diags.HasError() {
-			return types.ListNull(types.ObjectType{AttrTypes: attrTypes}), diags
+			return types.ListNull(types.ObjectType{AttrTypes: ACEAttrTypes}), diags
 		}
 		aclModel = append(aclModel, aceModel)
 	}
 
-	aclList, diags := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: attrTypes}, aclModel)
+	aclList, diags := types.ListValueFrom(ctx, types.ObjectType{AttrTypes: ACEAttrTypes}, aclModel)
 	return aclList, diags
 }
 
@@ -175,6 +187,7 @@ func ExpandACL(ctx context.Context, aclList types.List) ([]yt.ACE, diag.Diagnost
 			Subjects:        subjects,
 			Permissions:     permissions,
 			InheritanceMode: aceModel.InheritanceMode.ValueString(),
+			Vital:           boolPointerFromTF(aceModel.Vital),
 		})
 	}
 
@@ -185,6 +198,9 @@ func ToYTsaurusACL(acl ACLModel) ([]yt.ACE, diag.Diagnostics) {
 	var ytACL []yt.ACE
 	var diags diag.Diagnostics
 
+	if acl != nil {
+		ytACL = make([]yt.ACE, 0, len(acl))
+	}
 	for _, ace := range acl {
 		ytACE, aceDiags := toYTsaurusACE(ace)
 		ytACL = append(ytACL, ytACE)
@@ -207,7 +223,77 @@ func ToACLModel(ytACL []yt.ACE) ACLModel {
 	return acl
 }
 
+type aceVitalValidator struct{}
+
+func (v aceVitalValidator) Description(_ context.Context) string {
+	return `validates that "register_queue_consumer" is the sole permission when present and that "vital" is set if and only if "permissions" is ["register_queue_consumer"]`
+}
+
+func (v aceVitalValidator) MarkdownDescription(ctx context.Context) string {
+	return v.Description(ctx)
+}
+
+func (v aceVitalValidator) ValidateObject(_ context.Context, req validator.ObjectRequest, resp *validator.ObjectResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+
+	attrs := req.ConfigValue.Attributes()
+
+	permissionsSet, ok := attrs["permissions"].(types.Set)
+	if !ok || permissionsSet.IsNull() || permissionsSet.IsUnknown() {
+		return
+	}
+	vitalBool, ok := attrs["vital"].(types.Bool)
+	if !ok {
+		return
+	}
+
+	hasRegisterQueueConsumer := false
+	hasOtherKnownPermission := false
+	hasUnknownPermission := false
+	for _, elem := range permissionsSet.Elements() {
+		s, ok := elem.(types.String)
+		if !ok || s.IsNull() || s.IsUnknown() {
+			hasUnknownPermission = true
+			continue
+		}
+		if s.ValueString() == string(yt.PermissionRegisterQueueConsumer) {
+			hasRegisterQueueConsumer = true
+		} else {
+			hasOtherKnownPermission = true
+		}
+	}
+
+	if hasRegisterQueueConsumer && hasOtherKnownPermission {
+		resp.Diagnostics.AddAttributeError(
+			req.Path.AtName("permissions"),
+			"Invalid ACE permissions",
+			`Permission "register_queue_consumer" cannot be combined with other permissions in the same ACE.`,
+		)
+	}
+
+	if hasRegisterQueueConsumer && vitalBool.IsNull() {
+		resp.Diagnostics.AddAttributeError(
+			req.Path.AtName("vital"),
+			"Missing required vital attribute",
+			`Attribute "vital" must be specified (true or false) when permissions contains "register_queue_consumer".`,
+		)
+	}
+
+	if !vitalBool.IsNull() && !vitalBool.IsUnknown() && !hasRegisterQueueConsumer && (!hasUnknownPermission || hasOtherKnownPermission) {
+		resp.Diagnostics.AddAttributeError(
+			req.Path.AtName("vital"),
+			"Invalid vital attribute",
+			`Attribute "vital" can only be specified when permissions is ["register_queue_consumer"].`,
+		)
+	}
+}
+
 var ACLSchema = schema.NestedAttributeObject{
+	Validators: []validator.Object{
+		aceVitalValidator{},
+	},
 	Attributes: map[string]schema.Attribute{
 		"action": schema.StringAttribute{
 			Required: true,
@@ -239,6 +325,7 @@ var ACLSchema = schema.NestedAttributeObject{
 						string(yt.PermissionMount),
 						string(yt.PermissionManage),
 						string(yt.PermissionModifyChildren),
+						string(yt.PermissionRegisterQueueConsumer),
 					),
 				),
 			},
@@ -252,6 +339,8 @@ Supported permissions:
   - remove - Means removing an object
   - mount - Means mounting, unmounting, remounting, and resharding a dynamic table
   - manage - Applies only to operations (not to Cypress nodes) and means managing that operation or its jobs
+  - modify_children - Means changing a node's children
+  - register_queue_consumer - Means registering a queue consumer (must be the only permission in the ACE and requires the vital attribute)
 `,
 		},
 		"inheritance_mode": schema.StringAttribute{
@@ -270,9 +359,13 @@ Supported permissions:
 Can be:
   - object_only - The object_only value means that this entry affects only the object itself
   - object_and_descendants - The object_and_descendants value means that this entry affects the object and all its descendants, including indirect ones
-  - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones. 
+  - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones.
   - immediate_descendants_only - The immediate_descendants_only value means that this entry affects only direct descendants (sons)
 			`,
+		},
+		"vital": schema.BoolAttribute{
+			Optional:    true,
+			Description: `Whether the ACE grants permission to register vital queue consumers (true grants both vital and non-vital; false grants only non-vital). Required when permissions is ["register_queue_consumer"]; must be omitted for all other permissions.`,
 		},
 	},
 }

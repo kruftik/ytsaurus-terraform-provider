@@ -29,6 +29,7 @@ import (
 	"terraform-provider-ytsaurus/internal/resource/schedulerpool"
 	"terraform-provider-ytsaurus/internal/resource/tabletcellbundle"
 	"terraform-provider-ytsaurus/internal/resource/user"
+	"terraform-provider-ytsaurus/internal/resource/usertoken"
 )
 
 type ytsaurusProvider struct{}
@@ -160,6 +161,7 @@ func (p *ytsaurusProvider) Resources(_ context.Context) []func() resource.Resour
 		schedulerpool.NewSchedulerPoolResource,
 		link.NewLinkResource,
 		objectschema.NewObjectSchemaResource,
+		usertoken.NewUserTokenResource,
 		acl.NewNodeACLResource,
 		nodevalue.NewNodeValueResource,
 	}

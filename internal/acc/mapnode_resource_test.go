@@ -128,6 +128,77 @@ func TestMapNodeResourceCreateWithAllOptions(t *testing.T) {
 	})
 }
 
+func TestMapNodeResourceRegisterQueueConsumerACL(t *testing.T) {
+	ctx := context.Background()
+	resourceID := "queuehome"
+	testMapNodePath := "//home/fakequeueproject"
+	vitalTrue := true
+	vitalFalse := false
+
+	initialACL := []yt.ACE{
+		{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"users"},
+			Permissions:     []string{yt.PermissionRead},
+			InheritanceMode: "object_and_descendants",
+		},
+		{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"admins"},
+			Permissions:     []string{yt.PermissionRegisterQueueConsumer},
+			InheritanceMode: "object_and_descendants",
+			Vital:           &vitalFalse,
+		},
+	}
+
+	updatedACL := []yt.ACE{
+		{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"users"},
+			Permissions:     []string{yt.PermissionRead},
+			InheritanceMode: "object_and_descendants",
+		},
+		{
+			Action:          yt.ActionAllow,
+			Subjects:        []string{"admins"},
+			Permissions:     []string{yt.PermissionRegisterQueueConsumer},
+			InheritanceMode: "object_and_descendants",
+			Vital:           &vitalTrue,
+		},
+	}
+
+	initialACLModel, _ := acl.FlattenACL(ctx, initialACL)
+	updatedACLModel, _ := acl.FlattenACL(ctx, updatedACL)
+
+	configInitial := mapnode.MapNodeModel{
+		Path: types.StringValue(testMapNodePath),
+		ACL:  initialACLModel,
+	}
+	configUpdated := mapnode.MapNodeModel{
+		Path: types.StringValue(testMapNodePath),
+		ACL:  updatedACLModel,
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: ProtoV6ProviderFactories,
+		CheckDestroy:             accCheckYTsaurusObjectDestroyed(testMapNodePath),
+		Steps: []resource.TestStep{
+			{
+				Config: accGetYTLocalDockerProviderConfig() + accResourceYtsaurusMapNodeConfig(resourceID, configInitial),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					accCheckYTsaurusACLAttribute(testMapNodePath, initialACL),
+				),
+			},
+			{
+				Config: accGetYTLocalDockerProviderConfig() + accResourceYtsaurusMapNodeConfig(resourceID, configUpdated),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					accCheckYTsaurusACLAttribute(testMapNodePath, updatedACL),
+				),
+			},
+		},
+	})
+}
+
 // func accResourceYtsaurusMapNodeConfig(resource, id, path, account string, inheritAcl bool, acl []yt.ACE) string {
 func accResourceYtsaurusMapNodeConfig(id string, m mapnode.MapNodeModel) string {
 	ctx := context.Background()

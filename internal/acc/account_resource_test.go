@@ -238,6 +238,7 @@ func TestAccountResourceCreateWithAllOptions(t *testing.T) {
 			"subjects":         types.SetType{ElemType: types.StringType},
 			"permissions":      types.SetType{ElemType: types.StringType},
 			"inheritance_mode": types.StringType,
+			"vital":            types.BoolType,
 		}},
 		acl.ToACLModel(testACL),
 	)

@@ -50,6 +50,8 @@ Supported permissions:
   - remove - Means removing an object
   - mount - Means mounting, unmounting, remounting, and resharding a dynamic table
   - manage - Applies only to operations (not to Cypress nodes) and means managing that operation or its jobs
+  - modify_children - Means changing a node's children
+  - register_queue_consumer - Means registering a queue consumer (must be the only permission in the ACE and requires the vital attribute)
 - `subjects` (Set of String) A list of names of subjects (users or groups) to which the entry applies.
 
 Optional:
@@ -58,8 +60,9 @@ Optional:
 Can be:
   - object_only - The object_only value means that this entry affects only the object itself
   - object_and_descendants - The object_and_descendants value means that this entry affects the object and all its descendants, including indirect ones
-  - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones. 
+  - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones.
   - immediate_descendants_only - The immediate_descendants_only value means that this entry affects only direct descendants (sons)
+- `vital` (Boolean) Whether the ACE grants permission to register vital queue consumers (true grants both vital and non-vital; false grants only non-vital). Required when permissions is ["register_queue_consumer"]; must be omitted for all other permissions.
 
 
 <a id="nestedatt--config"></a>
@@ -73,5 +76,3 @@ Optional:
 - `max_replicas_per_rack` (Number) Maximum number of replicas to store in a rack.
 - `max_replication_factor` (Number) Maximum replication factor for the medium.
 - `prefer_local_host_for_dynamic_tables` (Boolean) Prefer to store dynamic table data on local disks.
-
-

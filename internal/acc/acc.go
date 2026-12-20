@@ -232,6 +232,10 @@ func accAddACLConfig(acl []yt.ACE) string {
 			config += fmt.Sprintf(`
 				inheritance_mode = %q`, ace.InheritanceMode)
 		}
+		if ace.Vital != nil {
+			config += fmt.Sprintf(`
+				vital = %t`, *ace.Vital)
+		}
 		config += `
 			},`
 	}

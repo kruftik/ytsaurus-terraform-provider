@@ -10,6 +10,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"go.ytsaurus.tech/yt/go/ypath"
@@ -87,6 +88,9 @@ YT schemas are the parents for various cypress objects and are needed to calcula
 				Computed:    false,
 				Required:    true,
 				Description: "ObjectID in the YTsaurus cluster, can be found in an object's @id attribute.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"acl": schema.ListNestedAttribute{
 				Optional:     true,

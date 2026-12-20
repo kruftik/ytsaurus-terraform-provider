@@ -22,6 +22,16 @@ description: |-
 
 ### Read-Only
 
-- `id` (String) ObjectID in the YTsaurus cluster, can be found in object's @id attribute.
+- `id` (String) ObjectID in the YTsaurus cluster, can be found in object's @id attribute. Import accepts either this ID or the link absolute path.
 
+## Import
 
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import by link absolute path, object ID, or #object-id. Path imports resolve the link object itself.
+terraform import ytsaurus_link.example //home/link
+terraform import ytsaurus_link.example '#object-id'
+```

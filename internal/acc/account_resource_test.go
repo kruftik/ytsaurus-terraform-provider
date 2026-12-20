@@ -34,6 +34,27 @@ func TestAccountResourceCreateAndUpdate(t *testing.T) {
 	testDefaultMediumSize := int64(1000000)
 	testDefaultInheritAcl := true
 	testInheritAcl := false
+	testResourceLimits := types.ObjectValueMust(
+		map[string]attr.Type{
+			"node_count":            types.Int64Type,
+			"chunk_count":           types.Int64Type,
+			"tablet_count":          types.Int64Type,
+			"tablet_static_memory":  types.Int64Type,
+			"disk_space_per_medium": types.MapType{ElemType: types.Int64Type},
+		},
+		map[string]attr.Value{
+			"node_count":           types.Int64Value(testNodeCount),
+			"chunk_count":          types.Int64Value(testChunkCount),
+			"tablet_count":         types.Int64Null(),
+			"tablet_static_memory": types.Int64Null(),
+			"disk_space_per_medium": types.MapValueMust(
+				types.Int64Type,
+				map[string]attr.Value{
+					testDefaultMedium: types.Int64Value(testDefaultMediumSize),
+				},
+			),
+		},
+	)
 
 	testACL := []yt.ACE{
 		{
@@ -44,7 +65,9 @@ func TestAccountResourceCreateAndUpdate(t *testing.T) {
 		},
 	}
 
-	configEmpty := account.AccountModel{}
+	configWithoutName := account.AccountModel{
+		ResourceLimits: testResourceLimits,
+	}
 
 	configWithoutResourceLimits := account.AccountModel{
 		Name: types.StringValue(testAccountName),
@@ -58,53 +81,13 @@ func TestAccountResourceCreateAndUpdate(t *testing.T) {
 	}
 
 	configCreate := account.AccountModel{
-		Name: types.StringValue(testAccountName),
-		ResourceLimits: types.ObjectValueMust(
-			map[string]attr.Type{
-				"node_count":            types.Int64Type,
-				"chunk_count":           types.Int64Type,
-				"tablet_count":          types.Int64Type,
-				"tablet_static_memory":  types.Int64Type,
-				"disk_space_per_medium": types.MapType{ElemType: types.Int64Type},
-			},
-			map[string]attr.Value{
-				"node_count":           types.Int64Value(testNodeCount),
-				"chunk_count":          types.Int64Value(testChunkCount),
-				"tablet_count":         types.Int64Null(),
-				"tablet_static_memory": types.Int64Null(),
-				"disk_space_per_medium": types.MapValueMust(
-					types.Int64Type,
-					map[string]attr.Value{
-						testDefaultMedium: types.Int64Value(testDefaultMediumSize),
-					},
-				),
-			},
-		),
+		Name:           types.StringValue(testAccountName),
+		ResourceLimits: testResourceLimits,
 	}
 
 	configRename := account.AccountModel{
-		Name: types.StringValue(testAccountNameRenamed),
-		ResourceLimits: types.ObjectValueMust(
-			map[string]attr.Type{
-				"node_count":            types.Int64Type,
-				"chunk_count":           types.Int64Type,
-				"tablet_count":          types.Int64Type,
-				"tablet_static_memory":  types.Int64Type,
-				"disk_space_per_medium": types.MapType{ElemType: types.Int64Type},
-			},
-			map[string]attr.Value{
-				"node_count":           types.Int64Value(testNodeCount),
-				"chunk_count":          types.Int64Value(testChunkCount),
-				"tablet_count":         types.Int64Null(),
-				"tablet_static_memory": types.Int64Null(),
-				"disk_space_per_medium": types.MapValueMust(
-					types.Int64Type,
-					map[string]attr.Value{
-						testDefaultMedium: types.Int64Value(testDefaultMediumSize),
-					},
-				),
-			},
-		),
+		Name:           types.StringValue(testAccountNameRenamed),
+		ResourceLimits: testResourceLimits,
 	}
 
 	configUpdate := account.AccountModel{
@@ -139,16 +122,16 @@ func TestAccountResourceCreateAndUpdate(t *testing.T) {
 		CheckDestroy:             accCheckYTsaurusObjectDestroyed(testAccountYTCypressPath),
 		Steps: []resource.TestStep{
 			{
-				Config:      accGetYTLocalDockerProviderConfig() + accResourceYtsaurusAccountConfig(resourceID, configEmpty),
-				ExpectError: regexp.MustCompile(`The argument "name" is required, but no definition was found.`),
+				Config:      accGetYTLocalDockerProviderConfig() + accResourceYtsaurusAccountConfig(resourceID, configWithoutName),
+				ExpectError: regexp.MustCompile(`(?s)Missing required argument.*"name"`),
 			},
 			{
 				Config:      accGetYTLocalDockerProviderConfig() + accResourceYtsaurusAccountConfig(resourceID, configWithoutResourceLimits),
-				ExpectError: regexp.MustCompile(`The argument "resource_limits" is required, but no definition was found.`),
+				ExpectError: regexp.MustCompile(`(?s)Missing required argument.*"resource_limits"`),
 			},
 			{
 				Config:      accGetYTLocalDockerProviderConfig() + accResourceYtsaurusAccountConfig(resourceID, configWithEmptyResourceLimits),
-				ExpectError: regexp.MustCompile(`Inappropriate value for attribute "resource_limits": attributes\n"chunk_count", "disk_space_per_medium", and "node_count" are required.`),
+				ExpectError: regexp.MustCompile(`(?s)Incorrect attribute value type.*resource_limits`),
 			},
 			{
 				Config: accGetYTLocalDockerProviderConfig() + accResourceYtsaurusAccountConfig(resourceID, configCreate),

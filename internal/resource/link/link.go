@@ -3,10 +3,13 @@ package link
 import (
 	"context"
 	"fmt"
+	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 
 	"go.ytsaurus.tech/yt/go/ypath"
@@ -60,15 +63,21 @@ func (r *linkResource) Schema(_ context.Context, _ resource.SchemaRequest, resp 
 		Attributes: map[string]schema.Attribute{
 			"id": schema.StringAttribute{
 				Computed:    true,
-				Description: "ObjectID in the YTsaurus cluster, can be found in object's @id attribute.",
+				Description: "ObjectID in the YTsaurus cluster, can be found in object's @id attribute. Import accepts either this ID or the link absolute path.",
 			},
 			"path": schema.StringAttribute{
 				Required:    true,
 				Description: "Link's absolute path.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 			"target_path": schema.StringAttribute{
 				Required:    true,
 				Description: "Link's target path.",
+				PlanModifiers: []planmodifier.String{
+					stringplanmodifier.RequiresReplace(),
+				},
 			},
 		},
 	}
@@ -121,11 +130,29 @@ func (r *linkResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	objectID = objectID + "&"
+	objectID = strings.TrimSuffix(strings.TrimPrefix(objectID, "#"), "&")
+	objectPath := linkObjectPath(objectID)
 
 	var link ytsaurus.Link
 
-	if err := ytsaurus.GetObjectByID(ctx, r.client, objectID, &link); err != nil {
+	exists, err := r.client.NodeExists(ctx, objectPath, nil)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error reading link",
+			fmt.Sprintf(
+				"Could not check link with id %q, unexpected error: %q",
+				objectID,
+				err.Error(),
+			),
+		)
+		return
+	}
+	if !exists {
+		resp.State.RemoveResource(ctx)
+		return
+	}
+
+	if err := r.client.GetNode(ctx, objectPath.Attrs(), &link, nil); err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading link",
 			fmt.Sprintf(
@@ -136,8 +163,11 @@ func (r *linkResource) Read(ctx context.Context, req resource.ReadRequest, resp 
 		)
 		return
 	}
+	if link.ID == "" {
+		link.ID = objectID
+	}
 
-	p := ypath.Path(fmt.Sprintf("#%s&", objectID)).Attr("path")
+	p := objectPath.Attr("path")
 	if err := r.client.GetNode(ctx, p, &link.Path, nil); err != nil {
 		resp.Diagnostics.AddError(
 			"Error reading link @path attribute",
@@ -206,5 +236,18 @@ func (r *linkResource) Delete(ctx context.Context, req resource.DeleteRequest, r
 }
 
 func (r *linkResource) ImportState(ctx context.Context, req resource.ImportStateRequest, resp *resource.ImportStateResponse) {
-	resource.ImportStatePassthroughID(ctx, path.Root("id"), req, resp)
+	objectID, err := ytsaurus.CypressNodeIDFromImportID(ctx, r.client, req.ID, true)
+	if err != nil {
+		resp.Diagnostics.AddError(
+			"Error importing link",
+			fmt.Sprintf("Could not resolve import ID %q to a Cypress node ID, unexpected error: %q", req.ID, err.Error()),
+		)
+		return
+	}
+
+	resp.Diagnostics.Append(resp.State.SetAttribute(ctx, path.Root("id"), objectID)...)
+}
+
+func linkObjectPath(objectID string) ypath.Path {
+	return ypath.Path(fmt.Sprintf("#%s", objectID)).SuppressSymlink()
 }

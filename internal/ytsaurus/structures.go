@@ -78,6 +78,22 @@ type ObjectSchema struct {
 	ACL []yt.ACE `yson:"acl"`
 }
 
+type AccessControlObjectNamespace struct {
+	ID         string   `yson:"id"`
+	Name       string   `yson:"name"`
+	ACL        []yt.ACE `yson:"acl"`
+	InheritACL *bool    `yson:"inherit_acl"`
+}
+
+type AccessControlObject struct {
+	ID           string   `yson:"id"`
+	Name         string   `yson:"name"`
+	Namespace    string   `yson:"namespace"`
+	ACL          []yt.ACE `yson:"acl"`
+	PrincipalACL []yt.ACE `yson:"principal_acl"`
+	InheritACL   *bool    `yson:"inherit_acl"`
+}
+
 type TabletCellBundleOptions struct {
 	ChangelogAccount           string `yson:"changelog_account"`
 	ChangelogWriteQuorum       int64  `yson:"changelog_write_quorum"`

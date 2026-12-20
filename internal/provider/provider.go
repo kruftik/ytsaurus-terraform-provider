@@ -17,6 +17,7 @@ import (
 	"go.ytsaurus.tech/yt/go/yt/ythttp"
 
 	"terraform-provider-ytsaurus/internal/functions"
+	"terraform-provider-ytsaurus/internal/resource/accesscontrolobject"
 	"terraform-provider-ytsaurus/internal/resource/account"
 	"terraform-provider-ytsaurus/internal/resource/acl"
 	"terraform-provider-ytsaurus/internal/resource/documentnode"
@@ -140,6 +141,8 @@ func (p *ytsaurusProvider) DataSources(_ context.Context) []func() datasource.Da
 		tabletcellbundle.NewTabletCellBundleDataSource,
 		schedulerpool.NewSchedulerPoolDataSource,
 		nodevalue.NewNodeValueDataSource,
+		accesscontrolobject.NewAccessControlObjectNamespaceDataSource,
+		accesscontrolobject.NewAccessControlObjectDataSource,
 	}
 }
 
@@ -167,5 +170,7 @@ func (p *ytsaurusProvider) Resources(_ context.Context) []func() resource.Resour
 		acl.NewNodeACLResource,
 		nodevalue.NewNodeValueResource,
 		dyntable.NewDynamicTableResource,
+		accesscontrolobject.NewAccessControlObjectNamespaceResource,
+		accesscontrolobject.NewAccessControlObjectResource,
 	}
 }

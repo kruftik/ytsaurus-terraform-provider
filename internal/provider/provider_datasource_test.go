@@ -44,6 +44,13 @@ func TestNamedDataSources(t *testing.T) {
 				"resource_limits.tablet_count": int64(12),
 			},
 		},
+		{
+			name: "ytsaurus_access_control_object_namespace", root: "//sys/access_control_object_namespaces",
+			attributes: `inherit_acl=%false`,
+			want: map[string]any{
+				"inherit_acl": false,
+			},
+		},
 	} {
 		t.Run(target.name, func(t *testing.T) {
 			for _, tc := range []struct {
@@ -202,6 +209,8 @@ func TestDataSourceLookupValidation(t *testing.T) {
 		"ytsaurus_tablet_cell_bundle",
 		"ytsaurus_scheduler_pool",
 		"ytsaurus_node_value",
+		"ytsaurus_access_control_object_namespace",
+		"ytsaurus_access_control_object",
 	} {
 		t.Run(name, func(t *testing.T) {
 			key := "name"
@@ -225,6 +234,15 @@ func TestDataSourceLookupValidation(t *testing.T) {
 					validationCase{"ID with tree", map[string]any{"id": "1-2-3-4", "pool_tree": "default"}, false},
 					validationCase{"empty tree", map[string]any{"name": value, "pool_tree": ""}, false},
 					validationCase{"unknown name and tree", map[string]any{"name": tftypes.UnknownValue, "pool_tree": tftypes.UnknownValue}, true},
+				)
+			case "ytsaurus_access_control_object":
+				cases = append(cases,
+					validationCase{"name without namespace", map[string]any{"name": value}, false},
+					validationCase{"namespace without name", map[string]any{"namespace": "queries"}, false},
+					validationCase{"ID with namespace", map[string]any{"id": "1-2-3-4", "namespace": "queries"}, false},
+					validationCase{"ID with name and namespace", map[string]any{"id": "1-2-3-4", "namespace": "queries", "name": value}, false},
+					validationCase{"empty namespace", map[string]any{"name": value, "namespace": ""}, false},
+					validationCase{"unknown name and namespace", map[string]any{"name": tftypes.UnknownValue, "namespace": tftypes.UnknownValue}, true},
 				)
 			default:
 				cases = append(cases, validationCase{"unknown name or path", map[string]any{key: tftypes.UnknownValue}, true})
@@ -265,6 +283,10 @@ func TestDataSourceReadErrors(t *testing.T) {
 		{"ytsaurus_node_value", map[string]any{"path": "//home/missing"}, &dataSourceTestClient{errors: map[string]error{"//home/missing": errors.New("no such node")}}, "no such node"},
 		{"ytsaurus_node_value", map[string]any{"path": "//home/config"}, &dataSourceTestClient{responses: map[string]string{"//home/config": `42`}, errors: map[string]error{"//home/config/@id": errors.New("access denied")}}, "access denied"},
 		{"ytsaurus_node_value", map[string]any{"id": "1-2-3-4"}, &dataSourceTestClient{responses: map[string]string{"#1-2-3-4": `42`}, errors: map[string]error{"#1-2-3-4/@path": errors.New("access denied")}}, "access denied"},
+		{"ytsaurus_access_control_object_namespace", map[string]any{"name": "missing"}, &dataSourceTestClient{errors: map[string]error{"//sys/access_control_object_namespaces/missing/@": errors.New("no such namespace")}}, "no such namespace"},
+		{"ytsaurus_access_control_object_namespace", map[string]any{"id": "1-2-3-4"}, &dataSourceTestClient{errors: map[string]error{"#1-2-3-4/@": errors.New("access denied")}}, "access denied"},
+		{"ytsaurus_access_control_object", map[string]any{"namespace": "queries", "name": "missing"}, &dataSourceTestClient{errors: map[string]error{"//sys/access_control_object_namespaces/queries/missing/@": errors.New("no such object")}}, "no such object"},
+		{"ytsaurus_access_control_object", map[string]any{"id": "1-2-3-4"}, &dataSourceTestClient{errors: map[string]error{"#1-2-3-4/@": errors.New("access denied")}}, "access denied"},
 	} {
 		t.Run(tc.name+"/"+tc.wantText, func(t *testing.T) {
 			server, schemas := newDataSourceTestServer(t, tc.client)

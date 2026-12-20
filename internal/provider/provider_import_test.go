@@ -27,6 +27,7 @@ func TestNamedResourceImport(t *testing.T) {
 		{"ytsaurus_account", "//sys/accounts"},
 		{"ytsaurus_medium", "//sys/media"},
 		{"ytsaurus_tablet_cell_bundle", "//sys/tablet_cell_bundles"},
+		{"ytsaurus_access_control_object_namespace", "//sys/access_control_object_namespaces"},
 	} {
 		t.Run(target.resource, func(t *testing.T) {
 			for _, tc := range []struct {

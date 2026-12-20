@@ -9,10 +9,6 @@ import (
 	"go.ytsaurus.tech/yt/go/yt"
 )
 
-type CypressNodeAttributeReader interface {
-	GetNode(ctx context.Context, path ypath.YPath, result any, options *yt.GetNodeOptions) error
-}
-
 type CypressNodeExistenceChecker interface {
 	NodeExists(ctx context.Context, path ypath.YPath, options *yt.NodeExistsOptions) (bool, error)
 }
@@ -32,39 +28,6 @@ func ObjectExistsByID(ctx context.Context, client CypressNodeExistenceChecker, i
 	}
 
 	return client.NodeExists(ctx, objectPathByID(id), nil)
-}
-
-func CypressNodeIDFromImportID(ctx context.Context, client CypressNodeAttributeReader, importID string, suppressSymlink bool) (string, error) {
-	if !strings.HasPrefix(importID, "/") {
-		importID = strings.TrimPrefix(importID, "#")
-		if suppressSymlink {
-			importID = strings.TrimSuffix(importID, "&")
-		}
-		return importID, nil
-	}
-
-	p := ypath.Path(importID)
-	if suppressSymlink {
-		p = SuppressSymlink(p)
-	}
-
-	if client == nil {
-		return "", fmt.Errorf("YTsaurus client is not configured")
-	}
-
-	var id string
-	if err := client.GetNode(ctx, p.Attr("id"), &id, nil); err != nil {
-		return "", err
-	}
-
-	return id, nil
-}
-
-func SuppressSymlink(p ypath.Path) ypath.Path {
-	if strings.HasSuffix(p.String(), "&") {
-		return p
-	}
-	return p.SuppressSymlink()
 }
 
 func RemoveIfExists(ctx context.Context, client yt.Client, p ypath.Path) error {

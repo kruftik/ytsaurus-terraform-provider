@@ -7,6 +7,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
@@ -366,6 +367,51 @@ Can be:
 		"vital": schema.BoolAttribute{
 			Optional:    true,
 			Description: `Whether the ACE grants permission to register vital queue consumers (true grants both vital and non-vital; false grants only non-vital). Required when permissions is ["register_queue_consumer"]; must be omitted for all other permissions.`,
+		},
+	},
+}
+
+var DataSourceACLSchema = datasourceschema.NestedAttributeObject{
+	Attributes: map[string]datasourceschema.Attribute{
+		"action": datasourceschema.StringAttribute{
+			Computed:    true,
+			Description: "Either allow (allowing entry) or deny (denying entry).",
+		},
+		"subjects": datasourceschema.SetAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: "A list of names of subjects (users or groups) to which the entry applies.",
+		},
+		"permissions": datasourceschema.SetAttribute{
+			Computed:    true,
+			ElementType: types.StringType,
+			Description: `A list of access types also called permissions.
+Supported permissions:
+  - read - Means reading a value or getting information about an object or its attributes
+  - write - Means changing an object's state or its attributes
+  - use - Applies to accounts, pools, and bundles and means usage (that is, the ability to insert new objects into the quota of a given account, run operations in a pool, or move a dynamic table to a bundle)
+  - administer - Means changing the object access descriptor
+  - create - Applies only to schemas and means creating objects of this type
+  - remove - Means removing an object
+  - mount - Means mounting, unmounting, remounting, and resharding a dynamic table
+  - manage - Applies only to operations (not to Cypress nodes) and means managing that operation or its jobs
+  - modify_children - Means changing a node's children
+  - register_queue_consumer - Means registering a queue consumer (must be the only permission in the ACE and requires the vital attribute)
+`,
+		},
+		"inheritance_mode": datasourceschema.StringAttribute{
+			Computed: true,
+			Description: `The inheritance mode of this ACE.
+Can be:
+  - object_only - The object_only value means that this entry affects only the object itself
+  - object_and_descendants - The object_and_descendants value means that this entry affects the object and all its descendants, including indirect ones
+  - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones.
+  - immediate_descendants_only - The immediate_descendants_only value means that this entry affects only direct descendants (sons)
+			`,
+		},
+		"vital": datasourceschema.BoolAttribute{
+			Computed:    true,
+			Description: "Whether the ACE grants permission to register vital queue consumers (true grants both vital and non-vital; false grants only non-vital). Present on register_queue_consumer entries; null otherwise.",
 		},
 	},
 }

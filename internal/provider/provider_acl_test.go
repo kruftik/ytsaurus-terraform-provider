@@ -164,6 +164,67 @@ func TestResourceACLValidation(t *testing.T) {
 	}
 }
 
+func TestDataSourcesReadRegisterQueueConsumerAndVital(t *testing.T) {
+	aclYSON := `acl=[` +
+		`{action="allow";subjects=["readers"];permissions=["read"];inheritance_mode="object_and_descendants"};` +
+		`{action="allow";subjects=["vital_sa"];permissions=["register_queue_consumer"];inheritance_mode="object_and_descendants";vital=%true};` +
+		`{action="allow";subjects=["nonvital_sa"];permissions=["register_queue_consumer"];inheritance_mode="object_only";vital=%false}` +
+		`]`
+
+	for _, tc := range []struct {
+		name       string
+		config     map[string]any
+		lookupPath string
+		payload    string
+	}{
+		{
+			name:       "ytsaurus_account",
+			config:     map[string]any{"name": "analytics"},
+			lookupPath: "//sys/accounts/analytics/@",
+			payload:    fmt.Sprintf(`{id="1-2-3-4";name="analytics";parent_name="root";inherit_acl=%%true;resource_limits={node_count=1;chunk_count=2;tablet_count=3;tablet_static_memory=4;disk_space_per_medium={default=5}};%s}`, aclYSON),
+		},
+		{
+			name:       "ytsaurus_scheduler_pool",
+			config:     map[string]any{"id": "1-2-3-4"},
+			lookupPath: "#1-2-3-4/@",
+			payload:    fmt.Sprintf(`{id="1-2-3-4";name="pool";path="//sys/pool_trees/default/pool";%s}`, aclYSON),
+		},
+		{
+			name:       "ytsaurus_medium",
+			config:     map[string]any{"name": "default"},
+			lookupPath: "//sys/media/default/@",
+			payload:    fmt.Sprintf(`{id="1-2-3-4";name="default";config={max_erasure_replicas_per_rack=1;max_journal_replicas_per_rack=1;max_regular_replicas_per_rack=1;max_replicas_per_rack=1;max_replication_factor=1;prefer_local_host_for_dynamic_tables=%%true};%s}`, aclYSON),
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			client := &dataSourceTestClient{responses: map[string]string{tc.lookupPath: tc.payload}}
+			state := readDataSource(t, tc.name, tc.config, client)
+			entries := state["acl"].([]any)
+			if len(entries) != 3 {
+				t.Fatalf("expected 3 ACL entries, got %#v", entries)
+			}
+
+			first := entries[0].(map[string]any)
+			if first["vital"] != nil {
+				t.Fatalf("expected first ACE vital=nil, got %#v", first["vital"])
+			}
+
+			second := entries[1].(map[string]any)
+			if second["vital"] != true {
+				t.Fatalf("expected second ACE vital=true, got %#v", second["vital"])
+			}
+			if got := second["permissions"].([]any); len(got) != 1 || got[0] != "register_queue_consumer" {
+				t.Fatalf("unexpected second ACE permissions: %#v", got)
+			}
+
+			third := entries[2].(map[string]any)
+			if third["vital"] != false {
+				t.Fatalf("expected third ACE vital=false, got %#v", third["vital"])
+			}
+		})
+	}
+}
+
 func TestMapNodeRoundTripVitalOverYSON(t *testing.T) {
 	ctx := context.Background()
 

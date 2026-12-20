@@ -245,7 +245,7 @@ https://ytsaurus.tech/docs/en/user-guide/storage/media`,
 
 func (r *mediumResource) Create(ctx context.Context, req resource.CreateRequest, resp *resource.CreateResponse) {
 	var plan mediumModel
-	req.Plan.Get(ctx, &plan)
+	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
 		return
 	}

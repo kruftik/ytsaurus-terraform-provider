@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-framework/attr"
+	datasourceschema "github.com/hashicorp/terraform-plugin-framework/datasource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -170,6 +171,14 @@ func TestACLSchemaVitalAttributeDefinition(t *testing.T) {
 	if !vitalAttr.Optional || vitalAttr.Required || vitalAttr.Computed {
 		t.Fatalf("expected vital to be Optional-only, got required=%v optional=%v computed=%v",
 			vitalAttr.Required, vitalAttr.Optional, vitalAttr.Computed)
+	}
+
+	dsVitalAttr, ok := DataSourceACLSchema.Attributes["vital"].(datasourceschema.BoolAttribute)
+	if !ok {
+		t.Fatalf("expected DataSourceACLSchema to contain BoolAttribute 'vital', got %T", DataSourceACLSchema.Attributes["vital"])
+	}
+	if !dsVitalAttr.Computed {
+		t.Fatalf("expected data source vital attribute to be Computed")
 	}
 }
 

@@ -126,7 +126,11 @@ func (p *ytsaurusProvider) Configure(ctx context.Context, req provider.Configure
 }
 
 func (p *ytsaurusProvider) DataSources(_ context.Context) []func() datasource.DataSource {
-	return []func() datasource.DataSource{}
+	return []func() datasource.DataSource{
+		medium.NewMediumDataSource,
+		account.NewAccountDataSource,
+		schedulerpool.NewSchedulerPoolDataSource,
+	}
 }
 
 func (p *ytsaurusProvider) Resources(_ context.Context) []func() resource.Resource {

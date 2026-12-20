@@ -28,7 +28,7 @@ description: |-
 
 ### Read-Only
 
-- `id` (String) ObjectID in the YTsaurus cluster, can be found in object's @id attribute.
+- `id` (String) ObjectID in the YTsaurus cluster, can be found in object's @id attribute. Import accepts either this ID or the node absolute path.
 
 <a id="nestedatt--acl"></a>
 ### Nested Schema for `acl`
@@ -57,4 +57,14 @@ Can be:
   - descendants_only - The descendants_only value means that this entry affects only descendants, including indirect ones. 
   - immediate_descendants_only - The immediate_descendants_only value means that this entry affects only direct descendants (sons)
 
+## Import
 
+Import is supported using the following syntax:
+
+The [`terraform import` command](https://developer.hashicorp.com/terraform/cli/commands/import) can be used, for example:
+
+```shell
+# Import by absolute path, object ID, or #object-id.
+terraform import ytsaurus_map_node.example //home/path
+terraform import ytsaurus_map_node.example '#object-id'
+```

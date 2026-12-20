@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework/datasource"
+	frameworkfunction "github.com/hashicorp/terraform-plugin-framework/function"
 	"github.com/hashicorp/terraform-plugin-framework/provider"
 	"github.com/hashicorp/terraform-plugin-framework/provider/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -15,6 +16,7 @@ import (
 	"go.ytsaurus.tech/yt/go/yt"
 	"go.ytsaurus.tech/yt/go/yt/ythttp"
 
+	"terraform-provider-ytsaurus/internal/functions"
 	"terraform-provider-ytsaurus/internal/resource/account"
 	"terraform-provider-ytsaurus/internal/resource/group"
 	"terraform-provider-ytsaurus/internal/resource/link"
@@ -41,7 +43,8 @@ const (
 )
 
 var (
-	_ provider.Provider = &ytsaurusProvider{}
+	_ provider.Provider              = &ytsaurusProvider{}
+	_ provider.ProviderWithFunctions = &ytsaurusProvider{}
 )
 
 func cleanUpPrefix(cluster string) string {
@@ -130,6 +133,14 @@ func (p *ytsaurusProvider) DataSources(_ context.Context) []func() datasource.Da
 		medium.NewMediumDataSource,
 		account.NewAccountDataSource,
 		schedulerpool.NewSchedulerPoolDataSource,
+	}
+}
+
+func (p *ytsaurusProvider) Functions(_ context.Context) []func() frameworkfunction.Function {
+	return []func() frameworkfunction.Function{
+		functions.NewYSONEncodePrettyFunction,
+		functions.NewYSONEncodeTextFunction,
+		functions.NewYSONDecodeFunction,
 	}
 }
 
